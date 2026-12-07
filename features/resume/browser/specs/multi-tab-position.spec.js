@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const {
     login, playMovie, osdTogglePause, isPlaying, BASE
-} = require('../../../syncplay/browser/helpers.mjs');
+} = require('../../../../lib/browser/helpers.mjs');
 
 // Resume-position behavior with multiple tabs of one profile (no SyncPlay
 // involved - plain solo playback). Guards the "pause stops the progress

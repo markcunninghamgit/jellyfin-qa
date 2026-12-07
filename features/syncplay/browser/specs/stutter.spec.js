@@ -56,6 +56,10 @@ test('a stalled member triggers the waiting strip on the other member', async ({
 // ahead), so env-gated and run with generous timeouts.
 test('a real network throttle eventually stalls the member', async ({ browser }) => {
     test.skip(!process.env.STUTTER_NET, 'set STUTTER_NET=1 to run the network throttle test');
+    // The stall only happens once the pre-buffered content drains, which
+    // can take many minutes - the expect window below (600 s) must fit
+    // inside the test timeout, so raise it past the default 180 s cap.
+    test.setTimeout(720_000);
 
     const alice = await browser.newContext();
     const bob = await browser.newContext();

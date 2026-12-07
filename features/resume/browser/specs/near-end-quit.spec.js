@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { login, playMovie, isPlaying } = require('../../../syncplay/browser/helpers.mjs');
+const { login, playMovie, isPlaying } = require('../../../../lib/browser/helpers.mjs');
 
 // Near-the-end quit behavior (the "it didn't save my position" case):
 // the server's resume gates mark an item played when the last reported

@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const {
     login, playMovie, isPlaying, videoPosition
-} = require('../../../syncplay/browser/helpers.mjs');
+} = require('../../../../lib/browser/helpers.mjs');
 
 // Abrupt-close position window: when a tab is killed mid-play (no stop
 // event, no beforeunload flush), the last saved resume position must be
