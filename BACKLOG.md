@@ -30,6 +30,15 @@ tests exist, pass, and are committed.
 
 ## Open items (new)
 
+7. **android app vs the headers-double (true client E2E).** Once Maestro
+   flows exist: boot the emulator, install the debug APK, point the app at
+   https://jellyfin.test:8443 (hosts entry + CA trust via the QA network
+   security config or system store), configure the CF header pair in the
+   app's header editor, and verify login + browse + playback through the
+   boundary; then verify the reject modes surface as clean errors (302
+   HTML must not crash the app). This is the app-side half the double
+   cannot cover - the interceptors on every transport in a REAL build.
+
 6. **android: automated UI framework (Maestro or Compose-test).** Fast path
    first: emulator screenshots reviewed visually (the garbled header-editing
    screen triage). Then a proper automated UI suite for the android app
