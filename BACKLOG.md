@@ -6,32 +6,33 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **sessions: browser lifecycle spec.** The api half of the sessions area is
-   done (identity scenario, 12 asserts). Remaining: browser spec - login
-   creates a "Jellyfin Web" session visible in /Sessions, sign out via the
-   user menu removes it (features/sessions/browser/; config copied, specs
-   dir exists). NOTE: never run two playwright instances concurrently -
-   they share test-results/ and the server, and stomp each other's
-   artifacts (this caused two false failures this session).
-2. **server-restart drill as a script.** The manual procedure from the daytime
-   campaign (note groups, docker restart, wait for health, assert clients
-   recover: REST rejoin vs stuck) as setup/restart-drill.sh + assertions.
-3. **stutter env-gated variants: run once against the current image.**
-   STUTTER_HEVC=1 PASSED (41s, both members synced within 10s through the
-   HEVC transcode). STUTTER_NET=1 re-running after the timeout fix (spec
-   bug: 600s expect vs 180s test cap). Record final verdicts in
-   docs/testing-guide.md.
-4. **campaign observer: position-drift sampling.** Extend
+1. **campaign observer: position-drift sampling.** Extend
    features/syncplay/campaigns/browser-observer.mjs to sample each observer's
    saved resume position (REST /Users/{id}/Items/{id}) over time and flag
    regressions beyond one progress interval — turns the multi-tab position
    bug class into a campaign-detectable incident.
-5. **android: general app e2e.** The drivers exist (clients/android/) but only
+2. **android: general app e2e.** The drivers exist (clients/android/) but only
    feature-specific smokes use them. Add a login -> browse -> play -> stop
    round trip spec runnable headless against the emulator, wired into a
    `ANDROID=1` campaign beat.
 
 ## Done
+
+- sessions: browser lifecycle spec (session-lifecycle.spec.js, 3s,
+  passing) - login registers a Jellyfin Web session; drawer sign-out
+  removes it server-side; credentials cleared from storage. (Drawer
+  chrome is zero-size in this layout - sign-out dispatched via DOM
+  click; see spec comment.)
+
+- setup/restart-drill.sh: server-restart drill as a script. Ran clean:
+  healthy after restart, fresh login 200, library intact (3 movies),
+  pre-restart sessions reaped.
+
+- stutter env-gated verdicts: STUTTER_HEVC PASS (41s); STUTTER_NET
+  reworked onto lib/rate-limit-proxy.mjs and PASS (41.8s) - CDP
+  throttling does not apply to Chromium media range requests (finding
+  documented in docs/testing-guide.md; SOAK --throttle-user only ever
+  starved the command path).
 
 - resume: abrupt-close position window (abrupt-close-position.spec.js,
   30s, passing) - kill a tab mid-play; saved position stays within one
