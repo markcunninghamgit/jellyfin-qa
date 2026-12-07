@@ -14,17 +14,16 @@ tests exist, pass, and are committed.
    force-stops + relaunches the app to assert the entries persist (the
    Room DB round trip through the real UI — headers-smoke.sh only proves
    it by seeding the DB out-of-band).
-2. **browser-level subtitle specs (features/subtitles/browser).** IN
-   PROGRESS: features/subtitles/browser now pins the editor UI lifecycle
-   (open via "Edit subtitles" on the details page, upload + delete from
-   the dialog on testvideo) and issue-2's error handling - a 403 search/
-   download as a non-admin must surface an error toast and release the
-   loading overlay (the web fix adds the missing .catch handlers; against
-   the pre-fix web bundle this is red until the image rebuild), plus the
-   issue-1 live-refresh test (open editor + API upload from another
-   session -> the SubtitleChanged push refreshes the list), expected-red
-   until the server's SubtitleChanged push and the rebuilt web image are
-   both live. STILL OPEN from the original triage: (c) issue-3 mid-playback
+2. **browser-level subtitle specs (features/subtitles/browser).** MOSTLY
+   DONE: features/subtitles/browser pins the editor UI lifecycle (open via
+   "Edit subtitles" on the details page, upload + delete from the dialog on
+   testvideo), issue-2's error handling (a 403 search/download as a
+   non-admin surfaces an error toast and releases the loading overlay) and
+   the issue-1 live refresh (open editor + API upload from another session
+   -> the SubtitleChanged push refreshes the list, incl. the transient
+   "new" row highlight) - all 3 tests GREEN against image provenance
+   server=syncplay-fork@52fec3953e|web=syncplay-fork@82b12f3eba. STILL
+   OPEN from the original triage: (c) issue-3 mid-playback
    deletion - play testvideo with an uploaded external sub selected,
    delete the sub from a second admin session: cues keep rendering, seek
    survives, re-select after delete hits the 500 delivery route (assert
