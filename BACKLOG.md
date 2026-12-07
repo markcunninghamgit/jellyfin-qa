@@ -6,64 +6,35 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **android: Maestro multi-header editor stress + persistence flow.** The
-   custom-headers regression flow covers one entry; the actual layout bug
-   (garbled editor) only shows with several rows. Add a flow that creates
-   4-5 entries via "Add header", asserts every name/value pair is bound to
-   its own row and the bounded scroll list keeps "Connect" reachable, then
-   force-stops + relaunches the app to assert the entries persist (the
-   Room DB round trip through the real UI — headers-smoke.sh only proves
-   it by seeding the DB out-of-band).
-2. **browser-level subtitle specs (features/subtitles/browser).** MOSTLY
-   DONE: features/subtitles/browser pins the editor UI lifecycle (open via
-   "Edit subtitles" on the details page, upload + delete from the dialog on
-   testvideo), issue-2's error handling (a 403 search/download as a
-   non-admin surfaces an error toast and releases the loading overlay) and
-   the issue-1 live refresh (open editor + API upload from another session
-   -> the SubtitleChanged push refreshes the list, incl. the transient
-   "new" row highlight) - all 3 tests GREEN against image provenance
-   server=syncplay-fork@52fec3953e|web=syncplay-fork@82b12f3eba. STILL
-   OPEN from the original triage: (c) issue-3 mid-playback
-   deletion - play testvideo with an uploaded external sub selected,
-   delete the sub from a second admin session: cues keep rendering, seek
-   survives, re-select after delete hits the 500 delivery route (assert
-   the client shows a handled failure, not a silent no-op), fresh sessions
-   no longer list the track. NOTE: must NOT run while a chaos campaign
-   holds the server (needs the browser + testvideo) — check
-   `campaigns/runs/` and the campaign guard first, and clean up any
-   uploaded subtitles afterwards.
-2. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
-   TABSDET/TABSDET2 both aborted (TABSDET2 invalidated - server image
-   rebuilt 02:50 UTC from the wrong checkout was missing the fork's
-   GroupInfoDto fields; every membership-lost was an observer misread).
-   Image rebuilt from syncplay-fork + provenance labels added; relaunch
-   as TABSDET3 after the rebuild completes, then triage as planned.
-2. DONE this pass: run-campaign.sh wind-down now runs
-   setup/prune-campaign-runs.sh (active-hours rule protects the live dir).
-3. DONE this pass: watched-badge.spec.js PASS. Findings: the movies view
-   renders React cards (badge = .playedIndicator .indicatorIcon on a MUI
-   svg, no .check class) and the React Query cache is IndexedDB-persisted
-   (60s staleTime), so out-of-band REST unmarks need the UI Watched button
-   (mutation invalidation) rather than a reload.
-4. **observer: verify replay-raced-player fix.** IN FLIGHT: TABSDET3
-   (launched 19:27 UTC on the provenance-labeled syncplay-fork image;
-   early samples healthy: inGroup true, drift 0, 0 incidents). Root cause found by
-   correlating TABSDET events: every hidden-card failure follows
-   browse-back-replay - the group's auto-opened player covers the cards
-   mid-playMovie. Fixed (replay catch paths now treat an appeared video as
-   success, 'replay-raced-player' beat). Verify in the next campaign that
-   interact/replay failures drop.
-
-## Open items (new)
-
-7. **android app vs the headers-double (true client E2E).** Once Maestro
-   flows exist: boot the emulator, install the debug APK, point the app at
-   https://jellyfin.test:8443 (hosts entry + CA trust via the QA network
-   security config or system store), configure the CF header pair in the
-   app's header editor, and verify login + browse + playback through the
-   boundary; then verify the reject modes surface as clean errors (302
-   HTML must not crash the app). This is the app-side half the double
-   cannot cover - the interceptors on every transport in a REAL build.
+1. **TABSDET4 in flight (triage ~00:06 UTC).** Verifies the two mid-run
+   observer fixes (visible-card wait, restart-shape resume drops). Expect
+   interact/replay ~0 and resume-regressed only in non-restart shapes. The
+   one GENUINE product finding to watch for: tab-leadership handover to a
+   stale tab dragging the saved position backward (item 2).
+2. **tab-leadership: stale-leader handover drags saved position backward.**
+   TABSDET3 finding: at a leader-change, the new leader tab (184s behind)
+   reported its own stale position; saved position went 1058s -> 874s while
+   the group kept playing (the regression was in the RESUME position, not
+   the group position). Investigate the fork's tab-leadership code: does a
+   handover restart the new leader's progress reporting while its video is
+   still catching up? Classify, fix if clear, spec it.
+3. **android app vs the headers-double (true client E2E).** Once no other
+   emulator task runs: boot the emulator, install the debug APK, point the
+   app at https://jellyfin.test:8443 (hosts entry + CA trust), configure the
+   CF header pair in the app's header editor, verify login + browse +
+   playback through the boundary; then verify reject modes surface as
+   clean errors. The app-side half the double cannot cover.
+4. **android: Maestro multi-header editor stress + persistence flow.** The
+   custom-headers regression flow covers one entry; the original garble only
+   showed with several rows. Add a flow: 4-5 entries via "Add header", every
+   name/value bound to its own row, "Connect" stays reachable in the bounded
+   scroll list, force-stop + relaunch asserts persistence (Room round trip
+   through the real UI).
+5. **browser spec: issue-3 mid-playback subtitle deletion** (from the
+   subtitle triage). Play testvideo with an uploaded external sub, delete
+   from a second session: cues keep rendering, seek survives, re-select hits
+   the 404 delivery route with a HANDLED failure, fresh sessions stop
+   listing the track. MUST NOT run while a campaign holds the server.
 
 ## Done
 
