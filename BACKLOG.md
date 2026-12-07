@@ -20,11 +20,12 @@ tests exist, pass, and are committed.
    watched badge/check mark shows on the movie card after a near-end quit
    and disappears after unmark (BLOCKED while TABSDET runs: concurrent
    playwright instances share the root test-results dir).
-4. **observer: hidden-card interact flake.** TABSDET + several campaigns
-   show repeated interact-failed/replay-failed with `.card` present but
-   hidden (offsetParent null) - likely a drawer/dialog overlay the
-   dismissDialogs() path misses. Reproduce in a small spec, find the
-   overlay, fix dismissDialogs.
+4. **observer: verify replay-raced-player fix.** Root cause found by
+   correlating TABSDET events: every hidden-card failure follows
+   browse-back-replay - the group's auto-opened player covers the cards
+   mid-playMovie. Fixed (replay catch paths now treat an appeared video as
+   success, 'replay-raced-player' beat). Verify in the next campaign that
+   interact/replay failures drop.
 
 ## Done
 
