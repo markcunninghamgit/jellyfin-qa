@@ -6,7 +6,27 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
+1. **browser-level subtitle specs (features/subtitles/browser).** The API
+   triage (features/subtitles/FINDINGS.md, api specs both green) pinned the
+   server contracts; the real-UI behavior is still untested. Three specs:
+   (a) issue-1 live-refresh repro — subtitle editor open in one session,
+   download/delete in another: today the open dialog NEVER refreshes (no
+   server push exists; LibraryChanged is batched 30 min) and a failed
+   download still toasts "Download queued." — pin the broken behavior so a
+   server-push fix flips it green; (b) issue-2 menu gating — bob in the real
+   UI: "Edit subtitles" absent from the context menu
+   (EnableSubtitleManagement=false), OSD subtitle menu lists only
+   selectable streams, no fetching-spinner-to-nowhere (searchForSubtitles/
+   downloadRemoteSubtitles in subtitleeditor.js have no .catch — a 403
+   leaves the loading overlay up); (c) issue-3 mid-playback deletion —
+   play testvideo with an uploaded external sub selected, delete the sub
+   from a second admin session: cues keep rendering, seek survives,
+   re-select after delete hits the 500 delivery route (assert the client
+   shows a handled failure, not a silent no-op), fresh sessions no longer
+   list the track. NOTE: must NOT run while a chaos campaign holds the
+   server (needs the browser + testvideo) — check `campaigns/runs/` and the
+   campaign guard first, and clean up any uploaded subtitles afterwards.
+2. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
    TABSDET/TABSDET2 both aborted (TABSDET2 invalidated - server image
    rebuilt 02:50 UTC from the wrong checkout was missing the fork's
    GroupInfoDto fields; every membership-lost was an observer misread).
@@ -19,7 +39,7 @@ tests exist, pass, and are committed.
    svg, no .check class) and the React Query cache is IndexedDB-persisted
    (60s staleTime), so out-of-band REST unmarks need the UI Watched button
    (mutation invalidation) rather than a reload.
-5. **observer: verify replay-raced-player fix.** IN FLIGHT: TABSDET3
+4. **observer: verify replay-raced-player fix.** IN FLIGHT: TABSDET3
    (launched 19:27 UTC on the provenance-labeled syncplay-fork image;
    early samples healthy: inGroup true, drift 0, 0 incidents). Root cause found by
    correlating TABSDET events: every hidden-card failure follows
@@ -45,6 +65,17 @@ tests exist, pass, and are committed.
    screens, starting with the custom-headers settings flow.
 
 ## Done
+
+- subtitles: API triage specs (features/subtitles, both PASS):
+  subtitle-lifecycle-test.mjs (upload -> list -> stream -> duplicate ->
+  delete on testvideo, websocket inventory = ZERO server pushes, unauth'd
+  delivery route, 500-on-deleted-stream re-fetch, index renumbering,
+  duplicate "English - SUBRIP" stacking) and subtitle-permissions-test.mjs
+  (admin vs bob matrix for search/download/upload/delete + policy flip;
+  403s gated on EnableSubtitleManagement, delete admin-only, failed
+  downloads still 204). Verdicts + file/line evidence in
+  features/subtitles/FINDINGS.md; browser specs queued as open item 1.
+
 - server: /SyncPlay/New IsMember quirk FIXED (202e1cfd3a on jellyfin-contrib
   syncplay-fork, cherry-picked to the group-info stack branches): NewGroup
   now passes the creating session to GetInfo, so the New response reports
