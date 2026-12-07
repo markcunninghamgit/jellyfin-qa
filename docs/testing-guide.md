@@ -183,3 +183,17 @@ See [android-testing.md](android-testing.md) for the full setup: emulator
 boot, app build, the UI driver, the WebView CDP drivers (`webview.mjs`,
 `wsdebug.mjs`), the custom-headers smoke test and the campaign phone
 observer.
+
+Quick round trip (self-contained - boots the emulator headless if no
+device is attached, configures the app's server, signs in, plays and
+stops):
+
+```bash
+source clients/android/env.sh
+node clients/android/e2e-roundtrip.mjs     # PASS:/FAIL: lines, exit code
+```
+
+Web-observer campaigns also record `savedPosS` per sample and raise a
+`resume-regressed` incident when a user's saved resume position jumps
+backward (>12 s) without a matching group seek - the stale-position
+overwrite bug class, now campaign-detectable.

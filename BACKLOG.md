@@ -6,17 +6,40 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **campaign observer: position-drift sampling.** Extend
-   features/syncplay/campaigns/browser-observer.mjs to sample each observer's
-   saved resume position (REST /Users/{id}/Items/{id}) over time and flag
-   regressions beyond one progress interval — turns the multi-tab position
-   bug class into a campaign-detectable incident.
-2. **android: general app e2e.** The drivers exist (clients/android/) but only
-   feature-specific smokes use them. Add a login -> browse -> play -> stop
-   round trip spec runnable headless against the emulator, wired into a
-   `ANDROID=1` campaign beat.
+1. **campaign observer: real slow-friend via the rate-limit proxy.** The
+   observer's --throttle-user uses CDP throttling, which does NOT apply to
+   media range requests - the slow friend was never bandwidth-starved on the
+   data path. Route the throttled observer through lib/rate-limit-proxy.mjs
+   (login/browse at full speed, setRate mid-campaign, exactly like the NET
+   stutter variant).
+2. **idle-sweep timing spec.** P3 removes group members whose session lost
+   its connection silently (grace ~180 s). No spec pins the timing: create a
+   group, kill a member's socket without close frames (socat or raw socket
+   drop), assert membership survives past ~60 s but is swept after the grace
+   window (env-tunable grace must be respected).
+3. **resume on the transcode path.** All resume specs use direct-play
+   longvideo. Add a variant against TheHumanEquationFinal (HEVC -> transcode
+   for the web client): position reports during transcoded playback, resume
+   after mid-transcode quit, and the transcode session teardown on stop.
+4. **android e2e as a campaign beat.** clients/android/e2e-roundtrip.mjs is
+   green standalone; wire it as an optional beat in campaigns (e.g.
+   ANDROID_E2E=1 runs the round trip alongside a campaign and records the
+   PASS/FAIL into events.jsonl).
 
 ## Done
+
+- campaign observer: position-drift sampling (browser-observer.mjs):
+  savedPosS in every obs sample + 'resume-regressed' incident on a
+  backward saved-position jump (>12s) without a matching video jump
+  (seek-aware baseline; watched-clear excluded). Verified with two
+  5-min campaigns (0 false incidents across 7 gremlin seeks).
+
+- android: general app e2e (clients/android/e2e-roundtrip.mjs) -
+  ROUNDTRIP PASS: boots the emulator headless, configures the app,
+  signs in, browses, plays (native media3 DirectPlay, verified
+  server-side), stops via media key; session survives. Key findings in
+  the commit message (angle_indirect, bounded CDP, native player
+  surface).
 
 - sessions: browser lifecycle spec (session-lifecycle.spec.js, 3s,
   passing) - login registers a Jellyfin Web session; drawer sign-out
