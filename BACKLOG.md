@@ -6,7 +6,15 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **browser-level subtitle specs (features/subtitles/browser).** The API
+1. **android: Maestro multi-header editor stress + persistence flow.** The
+   custom-headers regression flow covers one entry; the actual layout bug
+   (garbled editor) only shows with several rows. Add a flow that creates
+   4-5 entries via "Add header", asserts every name/value pair is bound to
+   its own row and the bounded scroll list keeps "Connect" reachable, then
+   force-stops + relaunches the app to assert the entries persist (the
+   Room DB round trip through the real UI — headers-smoke.sh only proves
+   it by seeding the DB out-of-band).
+2. **browser-level subtitle specs (features/subtitles/browser).** The API
    triage (features/subtitles/FINDINGS.md, api specs both green) pinned the
    server contracts; the real-UI behavior is still untested. Three specs:
    (a) issue-1 live-refresh repro — subtitle editor open in one session,
@@ -59,13 +67,13 @@ tests exist, pass, and are committed.
    HTML must not crash the app). This is the app-side half the double
    cannot cover - the interceptors on every transport in a REAL build.
 
-6. **android: automated UI framework (Maestro or Compose-test).** Fast path
-   first: emulator screenshots reviewed visually (the garbled header-editing
-   screen triage). Then a proper automated UI suite for the android app
-   screens, starting with the custom-headers settings flow.
-
 ## Done
 
+- android: Maestro UI suite stands (clients/android/maestro + run-maestro.sh,
+  3/3 flows PASS in ~1m15s): connect-flow (address -> WebView login screen),
+  custom-headers editor regression guard for the layout fix (add entry,
+  assert fields hold the text, delete, assert removal) and a full-login
+  browse-to-movies smoke; output gitignored under test-results/maestro.
 - subtitles: API triage specs (features/subtitles, both PASS):
   subtitle-lifecycle-test.mjs (upload -> list -> stream -> duplicate ->
   delete on testvideo, websocket inventory = ZERO server pushes, unauth'd

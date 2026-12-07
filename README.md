@@ -28,7 +28,7 @@ jellyfin-qa/
 ├── setup/                     environment bring-up: image build, container, users, media
 ├── lib/                       generic Jellyfin REST/session client helpers
 ├── campaigns/                 long-run campaign orchestrator + user provisioning
-├── clients/android/           Android emulator tooling: env, UI driver, WebView drivers, smoke tests
+├── clients/android/           Android emulator tooling: env, UI driver, WebView drivers, smoke tests, Maestro UI flows
 ├── features/
 │   └── <feature>/
 │       ├── lib/               feature-specific protocol client(s)

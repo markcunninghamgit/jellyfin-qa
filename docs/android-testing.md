@@ -2,10 +2,10 @@
 
 The Android flows exercise the real Jellyfin Android app
 ([jellyfin-android](https://github.com/jellyfin/jellyfin-android)) on an
-x86_64 emulator, driving its UI both natively (uiautomator taps) and through
-the WebView devtools (CDP). The app embeds jellyfin-web, so every SyncPlay
-feature that lives in the web client is testable on the phone form factor
-too.
+x86_64 emulator, driving its UI both natively (uiautomator taps, or Maestro
+flows — see §4) and through the WebView devtools (CDP). The app embeds
+jellyfin-web, so every SyncPlay feature that lives in the web client is
+testable on the phone form factor too.
 
 ## 1. Install the SDK
 
@@ -82,6 +82,41 @@ playing → leave → banner gone.
 HTTP headers feature (server Room DB → UI round trip, header proven on the
 SDK probe via `clients/android/smoke/header-echo.py`, then a real connect + WebView login). It
 expects that feature's branch in the android clone; skip it on stock builds.
+
+### Maestro UI flows
+
+The automated UI layer is [Maestro](https://maestro.mobile.dev) (installed
+with `curl -fsSL https://get.maestro.mobile.dev | bash`, needs a JDK — the
+same JDK 21 as the app build). It drives the emulator headless over adb and
+works against both the native Compose screens and the embedded WebView
+(web text is exposed to the accessibility tree, so plain text selectors
+reach the login form and the library views).
+
+Flows live in `clients/android/maestro/`:
+
+- `connect-flow.yaml` — fresh state → connect screen → enter `10.0.2.2:8096`
+  → assert the WebView login screen is reached.
+- `custom-headers-flow.yaml` — the custom-headers editor regression guard
+  for the layout fix: expand Advanced settings, add a header entry
+  (`X-Test-Header: qa`), assert both fields hold the text, delete the
+  entry, assert removal.
+- `browse-movies-flow.yaml` — full login as admin → home renders → open
+  the Movies library → assert the provisioned media is listed.
+
+The one-command runner boots the emulator if it is not up, reinstalls the
+debug APK, then runs every flow with `maestro test`:
+
+```bash
+bash clients/android/run-maestro.sh                        # all flows
+bash clients/android/run-maestro.sh clients/android/maestro/custom-headers-flow.yaml
+ANDROID_E2E=0 bash clients/android/run-maestro.sh          # env only, no flows
+```
+
+Each flow resets app state itself (`launchApp: clearState`), so they are
+order-independent and re-runnable. Flow output (per-command logs, failure
+screenshots) lands in `test-results/maestro/` (gitignored); with no
+`--debug-output` Maestro writes to `~/.maestro/tests/` instead. Env
+overrides: `MAESTRO` (binary path), `APK` (apk to install), `AVD`.
 
 ## 5. The phone observer in chaos campaigns
 

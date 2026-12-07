@@ -1,0 +1,32 @@
+# Connect flow: fresh app state -> native connect screen -> enter the
+# local server address -> reach the WebView login screen.
+# Asserts at minimum the address/connection step (per the QA backlog item);
+# the login itself is completed only in browse-movies-flow.
+appId: org.jellyfin.mobile.debug
+name: connect-flow
+tags:
+  - android
+  - connect
+---
+- launchApp:
+    appId: org.jellyfin.mobile.debug
+    clearState: true
+
+# Native Compose connect screen is up
+- assertVisible: 'Connect to Server'
+- assertVisible: 'Host'
+
+- tapOn: 'Host'
+- inputText: '10.0.2.2:8096'
+- hideKeyboard
+
+- tapOn: 'Connect'
+
+# Connection succeeds when the embedded WebView takes over and shows the
+# web login screen (can take a while on a cold start).
+- extendedWaitUntil:
+    visible: 'Please sign in'
+    timeout: 90000
+- assertVisible: 'User'
+- assertVisible: 'Password'
+- assertVisible: 'Sign In'

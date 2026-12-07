@@ -1,0 +1,52 @@
+# Browse-to-movies smoke flow: full login as admin against the local
+# Jellyfin, then browse to the Movies library and assert it renders.
+# Requires the provisioned server (admin/adminadmin, Movies library with
+# the setup media: longvideo, testvideo, TheHumanEquationFinal).
+appId: org.jellyfin.mobile.debug
+name: browse-movies-flow
+tags:
+  - android
+  - login
+  - browse
+---
+- launchApp:
+    appId: org.jellyfin.mobile.debug
+    clearState: true
+
+# Fresh install: native connect screen -> enter the local server address
+- assertVisible: 'Connect to Server'
+- tapOn: 'Host'
+- inputText: '10.0.2.2:8096'
+- hideKeyboard
+- tapOn: 'Connect'
+
+- extendedWaitUntil:
+    visible: 'Please sign in'
+    timeout: 90000
+
+# Web login form: admin credentials
+- tapOn: 'User'
+- inputText: 'admin'
+- hideKeyboard
+- tapOn: 'Password'
+- inputText: 'adminadmin'
+- hideKeyboard
+- tapOn: 'Sign In'
+
+# Home screen renders (login round trip + token accepted)
+- extendedWaitUntil:
+    visible: 'My Media'
+    timeout: 90000
+- assertVisible: 'Movies'
+
+# Open the Movies library (the first "Movies" is the My Media button,
+# the second is the section header)
+- tapOn:
+    text: 'Movies'
+    index: 0
+
+# The library view renders: toolbar actions + item cards from setup media
+- extendedWaitUntil:
+    visible: 'Play All'
+    timeout: 60000
+- assertVisible: 'longvideo'

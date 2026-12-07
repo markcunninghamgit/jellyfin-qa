@@ -1,0 +1,50 @@
+# Custom-headers editor regression flow: the per-server HTTP headers editor
+# on the connect screen (Advanced settings). Regression guard for the layout
+# fix (per-entry column layout, scrollable bounded list) - add a header row,
+# assert the fields hold the typed text, delete the entry, assert removal.
+# Does not connect to the server; the editor is reachable pre-connection.
+appId: org.jellyfin.mobile.debug
+name: custom-headers-flow
+tags:
+  - android
+  - custom-headers
+---
+- launchApp:
+    appId: org.jellyfin.mobile.debug
+    clearState: true
+
+- assertVisible: 'Connect to Server'
+
+# Expand the advanced section to reveal the editor
+- tapOn: 'Advanced settings'
+- assertVisible: 'Custom HTTP headers'
+- assertVisible: 'Add header'
+
+# Add one entry: a name row (with delete icon) plus a value row must appear
+- tapOn: 'Add header'
+- assertVisible: 'Header name'
+- assertVisible: 'Header value'
+- assertVisible: 'Remove'
+
+# Fill the entry
+- tapOn: 'Header name'
+- inputText: 'X-Test-Header'
+- hideKeyboard
+- tapOn: 'Header value'
+- inputText: 'qa'
+- hideKeyboard
+
+# The fields must hold the typed text (layout fix: both fields visible,
+# each bound to its own row, nothing garbled)
+- assertVisible: 'X-Test-Header'
+- assertVisible: 'qa'
+
+# Delete the entry
+- tapOn: 'Remove'
+
+# Entry gone: no leftover field text, no leftover row; editor itself stays
+- assertNotVisible: 'X-Test-Header'
+- assertNotVisible: 'qa'
+- assertNotVisible: 'Header name'
+- assertNotVisible: 'Header value'
+- assertVisible: 'Add header'

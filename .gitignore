@@ -4,6 +4,11 @@ node_modules/
 # playwright run output
 **/test-results/
 
+# maestro flow output (clients/android/run-maestro.sh redirects --debug-output
+# under test-results/, but also ignore a default .maestro/ in case maestro is
+# invoked by hand from the repo root)
+.maestro/
+
 # server state and media (setup/run-server.sh; override with DATA_DIR)
 jellyfin-data/
 
