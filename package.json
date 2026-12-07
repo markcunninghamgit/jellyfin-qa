@@ -1,0 +1,11 @@
+{
+  "name": "jellyfin-qa",
+  "version": "0.1.0",
+  "description": "Local-first QA harness for Jellyfin: fail-fast browser suite, synthetic REST/websocket clients, chaos campaigns and Android emulator drivers.",
+  "license": "GPL-2.0",
+  "type": "commonjs",
+  "dependencies": {
+    "@playwright/test": "^1.65.2",
+    "ws": "^8.23.1"
+  }
+}

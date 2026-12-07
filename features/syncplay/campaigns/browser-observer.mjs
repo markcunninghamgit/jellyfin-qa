@@ -1,0 +1,603 @@
+// Real-browser observer for chaos campaigns.
+//
+// Runs actual Chromium clients (the real web client, real player) against the
+// campaign group and records what a human would experience while the synthetic
+// personas wreak havoc: position samples, drift vs the group position, banner
+// visibility, waiting-strip visibility, stuck playback. Fail-soft: incidents
+// are logged and the run continues; pages that die are relaunched.
+//
+// One user runs as N tabs of the same browser (same localStorage => same
+// session, same device) to exercise the many-tabs-one-login case in a REAL
+// client, including tab churn (close one tab, open another).
+//
+// Usage: node browser-observer.mjs (imports resolve from the repo)
+//   node chaos-observer.mjs --campaign A --out <dir> --duration 21600 \
+//     --group "Chaos A" --creds /path/creds.json \
+//     --users w1,w2 --tabs-user wt --tabs 3 --movie longvideo
+//
+// creds file: same JSON as chaos.mjs ({"A-w1": "pw", ...}).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import {
+    BASE, login, joinGroup, playMovie, banner, bannerText, waitingStrip,
+    osdTogglePause, simulateStall, videoPosition, isPlaying, collectSyncPlayLogs, throttle,
+    otherTabBanner
+} from '../browser/helpers.mjs';
+
+function arg(flag, def) {
+    const i = process.argv.indexOf(flag);
+    return i !== -1 ? process.argv[i + 1] : def;
+}
+
+const CAMPAIGN = arg('--campaign', 'A');
+const OUT = arg('--out', `campaigns/${CAMPAIGN}`);
+const DURATION = parseInt(arg('--duration', '3600'), 10) * 1000;
+const GROUP = arg('--group', `${CAMPAIGN} group`);
+const CREDS_FILE = arg('--creds', null);
+const USERS = (arg('--users', '') || '').split(',').filter(Boolean);
+const TABS_USER = arg('--tabs-user', null);
+const TABS_N = parseInt(arg('--tabs', '3'), 10);
+const MOVIE = arg('--movie', 'longvideo');
+// --movie accepts a comma-separated list; every play action picks one at
+// random so gremlins keep switching the group's media (stresses the banner).
+const MOVIES = MOVIE.split(',').map(m => m.trim()).filter(Boolean);
+const pickMovie = () => MOVIES[Math.floor(Math.random() * MOVIES.length)];
+// --throttle-user <name>: that observer's client is bandwidth-starved
+// (~600 KB/s) so it stalls for real - the slow-friend scenario. Direct-play
+// longvideo needs ~1.2 MB/s, so the player keeps falling behind.
+const THROTTLE_USER = arg('--throttle-user', null);
+
+fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
+const EVENTS = path.join(OUT, 'events.jsonl');
+const creds = CREDS_FILE ? JSON.parse(fs.readFileSync(CREDS_FILE, 'utf8')) : {};
+
+const rand = (min, max) => Math.floor(min + Math.random() * (max - min));
+const S = (s) => s * 1000;
+const started = Date.now();
+const shouldStop = () => Date.now() - started >= DURATION;
+
+function event(kind, actor, detail) {
+    fs.appendFileSync(EVENTS, JSON.stringify({
+        ts: new Date().toISOString(), campaign: CAMPAIGN, actor,
+        persona: 'web', kind, detail
+    }) + '\n');
+    if (kind === 'incident' || kind === 'beat') {
+        console.log(`[${kind}] ${actor}: ${JSON.stringify(detail).slice(0, 240)}`);
+    }
+}
+
+// Screenshots on incidents, quota-limited so a bad night can't fill the disk.
+const lastShot = new Map();
+async function shot(actor, page, label) {
+    const now = Date.now();
+    if (now - (lastShot.get(actor) || 0) < 5 * 60 * 1000) return;
+    lastShot.set(actor, now);
+    try {
+        await page.screenshot({ path: path.join(OUT, 'shots', `${actor}-${label}-${Date.now()}.png`) });
+    } catch { /* page may be gone */ }
+}
+
+// Read the group state from inside the page session (REST with the client's
+// own token, scanned out of localStorage — key name varies by client build).
+// Parses the group banner into { state, media }. Modern React banner:
+//   "<GroupName><StateLabel> — <media> (pos) — <members>"  Legacy banner:
+//   "SyncPlay group: <name> — <State> — <media> — <members>".
+// In both, the media segment directly follows the segment ending in the
+// state word ("Nothing playing" when the group is idle).
+function parseBanner(text) {
+    const parts = text.split(' — ').map(s => s.trim());
+    const stateIdx = parts.findIndex(p => /(Playing|Paused|Waiting|Idle)$/.test(p));
+    if (stateIdx < 0) return { state: null, media: null };
+    return {
+        state: parts[stateIdx].match(/(Playing|Paused|Waiting|Idle)$/)[1],
+        media: parts[stateIdx + 1] ?? null
+    };
+}
+
+async function groupState(page) {
+    return page.evaluate(async () => {
+        let token = null;
+        for (let i = 0; i < localStorage.length; i++) {
+            const v = localStorage.getItem(localStorage.key(i));
+            if (v && v.includes('AccessToken')) {
+                try {
+                    const j = JSON.parse(v);
+                    token = j.AccessToken
+                        || (j.Servers && j.Servers[0] && j.Servers[0].AccessToken)
+                        || Object.values(j).flatMap?.(x => x?.AccessToken ? [x.AccessToken] : [])?.[0]
+                        || token;
+                } catch { /* not json */ }
+            }
+        }
+        if (!token) return { error: 'no-token' };
+        const res = await fetch('/SyncPlay/List', {
+            headers: { 'Authorization': `MediaBrowser Token="${token}"` }
+        });
+        const groups = await res.json();
+        return { groups };
+    });
+}
+
+// Authenticated if a token is in localStorage. The guest shell also shows the
+// SyncPlay toolbar button for a couple of seconds before redirecting to
+// /login, so the button alone is NOT proof of an authenticated session.
+async function ensureLoggedIn(page, username, password) {
+    await page.goto(BASE);
+    const hasCreds = await page.evaluate(() =>
+        [...Array(localStorage.length).keys()].some(i =>
+            localStorage.getItem(localStorage.key(i))?.includes('AccessToken')));
+    if (hasCreds) {
+        await page.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
+        return;
+    }
+    await login(page, username, password);
+}
+
+// Dismiss any leftover action sheet / dialog (a play-confirmation sheet
+// left open covers the screen: cards stay hidden and every retry fails).
+async function dismissDialogs(page) {
+    for (let i = 0; i < 3; i++) {
+        const up = await page.locator('.actionSheet, [role="dialog"]').first().isVisible().catch(() => false);
+        if (!up) return;
+        await page.keyboard.press('Escape').catch(() => {});
+        await page.evaluate(() => {
+            const btn = [...document.querySelectorAll('.btnCancel, [data-dismiss]')].pop();
+            if (btn) btn.click();
+        }).catch(() => {});
+        await page.waitForTimeout(500);
+    }
+}
+
+// Any <video> element up = we are in the group playback UI (joining a
+// playing group auto-opens the player — no need to initiate anything).
+async function hasVideo(page) {
+    try {
+        return !!(await videoPosition(page));
+    } catch {
+        return false;
+    }
+}
+
+// Bring one page from cold start into "playing in the campaign group".
+// Tolerates: an already-authenticated context (recovery reuses it), an
+// already-member session (restore), joining a group whose playback already
+// auto-started (skip playMovie), and details pages slow under load (retries).
+async function bringIntoGroup(page, username, password) {
+    await ensureLoggedIn(page, username, password);
+    try {
+        await banner(page).filter({ hasText: GROUP }).waitFor({ timeout: 5_000 });
+    } catch {
+        try {
+            await joinGroup(page, GROUP);
+        } catch (e) {
+            // group may not exist yet (campaign just starting) — retry window
+            event('incident', username, { act: 'join-failed-retry', error: String(e?.message || e).slice(0, 150) });
+            await page.waitForTimeout(S(rand(10, 20)));
+            await joinGroup(page, GROUP);
+        }
+    }
+    await page.waitForTimeout(S(2));
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        if (await hasVideo(page)) return; // join already started playback for us
+        try {
+            await playMovie(page, pickMovie(), "group");
+            await page.waitForTimeout(S(3));
+            return;
+        } catch (e) {
+            lastErr = e;
+            event('incident', username, { act: 'play-retry', attempt: attempt + 1, error: String(e?.message || e).slice(0, 150) });
+            await dismissDialogs(page);
+            await page.waitForTimeout(S(rand(4, 10)));
+            if (await hasVideo(page)) return; // playback started mid-retry
+            // a broken full-screen player state (player view up, <video>
+            // gone) hides every route behind it; only a reload clears it.
+            await page.reload();
+            await page.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
+            await page.goto(`${BASE}/web/#/home`);
+        }
+    }
+    throw lastErr;
+}
+
+// ---------------------------------------------------------------- observer
+class WebObserver {
+    constructor(browser, actor, password, isTabs = false) {
+        this.browser = browser;
+        this.actor = actor;
+        this.password = password;
+        this.isTabs = isTabs;
+        this.pages = [];
+        this.samplesSinceVideo = 0;
+        this.needsReplay = false;
+        this.samplesSinceBanner = 0;
+        this.samplesSinceBannerStale = 0;
+        this.samplesWaiting = 0;
+        this.incidentCount = 0;
+        this.actionCount = 0;
+        this.lastLeaderIdx = -1;
+    }
+
+    async start() {
+        this.context = await this.browser.newContext();
+        this.context.setDefaultTimeout(45_000);
+        const n = this.isTabs ? TABS_N : 1;
+        for (let i = 0; i < n; i++) {
+            const page = await this.newPage();
+            await this.enter(page, i === 0);
+            this.pages.push(page);
+            await new Promise(r => setTimeout(r, S(rand(2, 6))));
+        }
+        event('obs', this.actor, { act: 'started', tabs: n });
+    }
+
+    // A tracked page: console syncplay logs + renderer-crash incident.
+    async newPage() {
+        const page = await this.context.newPage();
+        collectSyncPlayLogs(page, []);
+        page.on('crash', () => event('incident', this.actor, { act: 'page-crashed' }));
+        return page;
+    }
+
+    // First page does login+join+play; further tabs of the same context share
+    // localStorage, so they land in the same session (the many-tabs case).
+    async enter(page, first) {
+        if (first) {
+            await bringIntoGroup(page, this.actor, this.password);
+        } else {
+            await page.goto(BASE);
+            await page.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
+        }
+    }
+
+    async sample() {
+        if (this.isTabs) return this.sampleTabs();
+
+        const page = this.pages[0];
+        if (!page || page.isClosed()) throw new Error('primary page closed');
+        const video = await videoPosition(page).catch(() => null);
+        const state = await groupState(page).catch(e => ({ error: String(e?.message || e).slice(0, 200) }));
+        const group = state.groups?.find?.(g => g.GroupName === GROUP) || null;
+        const banner = await bannerText(page).catch(() => '');
+        const waiting = await waitingStrip(page).isVisible().catch(() => false);
+
+        if (!video) {
+            this.samplesSinceVideo++;
+        } else {
+            this.samplesSinceVideo = 0;
+        }
+        const inGroup = group?.IsMember === true;
+        if (inGroup && !/group/i.test(banner || '')) {
+            this.samplesSinceBanner++;
+        } else {
+            this.samplesSinceBanner = 0;
+        }
+        if (waiting) this.samplesWaiting++; else this.samplesWaiting = 0;
+
+        // Stuck-playback incident: group says playing but our video is paused
+        // or absent for several consecutive samples.
+        const groupPlaying = group?.State === 'Playing';
+        const videoPausedOrGone = !video || video.paused;
+        const stuck = groupPlaying && videoPausedOrGone && this.samplesSinceVideo + (video?.paused ? 1 : 0) >= 4;
+
+        const driftS = (video && group?.CurrentPositionTicks)
+            ? Math.abs(video.time - group.CurrentPositionTicks / 10_000_000)
+            : null;
+
+        event('obs', this.actor, {
+            act: 'sample',
+            videoTime: video?.time ?? null,
+            paused: video?.paused ?? null,
+            groupState: group?.State ?? null,
+            groupPlaying,
+            groupPosS: group?.CurrentPositionTicks ? group.CurrentPositionTicks / 10_000_000 : null,
+            groupPlayingItem: group?.PlayingItemName ?? null,
+            members: group?.Participants?.length ?? null,
+            waiting,
+            banner: /group/i.test(banner || ''),
+            driftS,
+            inGroup
+        });
+
+        if (stuck) {
+            this.incident('stuck-playback', { groupState: group?.State, video: video ? 'paused' : 'absent', since: this.samplesSinceVideo });
+            // When our player is gone while the group plays, try to get back
+            // in (what a real user would do); rate-limited by the incident
+            // screenshot quota (5 min).
+            if (!video) this.needsReplay = true;
+        }
+        if (inGroup && this.samplesSinceBanner >= 4) {
+            this.incident('banner-missing', { banner: (banner || '').slice(0, 120) });
+        }
+        // Banner content vs the server's own group info (from REST). The
+        // reported real-server bug: playback switches for everyone but the
+        // banner keeps claiming "Nothing playing". Three consecutive
+        // disagreeing samples (~1 minute) means genuinely stale banner data,
+        // not the ~1s settle after a media switch.
+        if (inGroup && banner) {
+            const m = parseBanner(banner);
+            const serverState = group?.State ?? null;
+            const serverMedia = group?.PlayingItemName ?? null;
+            const stateMismatch = Boolean(serverState && m.state && m.state !== serverState);
+            const mediaMismatch = Boolean(
+                (serverMedia && (!m.media || !m.media.startsWith(serverMedia)))
+                || (!serverMedia && m.media && !/nothing playing/i.test(m.media))
+            );
+            if (stateMismatch || mediaMismatch) {
+                this.samplesSinceBannerStale++;
+                if (this.samplesSinceBannerStale >= 3) {
+                    this.incident('banner-stale', {
+                        bannerState: m.state, serverState,
+                        bannerMedia: (m.media || '').slice(0, 60), serverMedia,
+                        banner: banner.slice(0, 140)
+                    });
+                }
+            } else {
+                this.samplesSinceBannerStale = 0;
+            }
+        } else {
+            this.samplesSinceBannerStale = 0;
+        }
+        if (this.samplesWaiting >= 8) { // ~2 min continuously
+            this.incident('waiting-strip-stuck', { samples: this.samplesWaiting });
+        }
+        if (group && !inGroup) {
+            this.incident('membership-lost', { groupState: group.State });
+        }
+
+        // Tabs lockstep check: all tabs of one session must track together.
+        if (this.isTabs && video) {
+            for (let i = 1; i < this.pages.length; i++) {
+                const other = await videoPosition(this.pages[i]).catch(() => null);
+                if (other && Math.abs(other.time - video.time) > 5) {
+                    this.incident('tab-drift', { tabA: video.time, tabB: other.time, diffS: Math.abs(other.time - video.time) });
+                }
+            }
+        }
+    }
+
+    // Tab-leadership sampling: exactly one tab (the leader) may run the
+    // session's SyncPlay playback; follower tabs show the other-tab banner.
+    async sampleTabs() {
+        const states = [];
+        for (let i = 0; i < this.pages.length; i++) {
+            const p = this.pages[i];
+            if (!p || p.isClosed()) { states.push({ i, closed: true }); continue; }
+            const video = await videoPosition(p).catch(() => null);
+            const follower = await otherTabBanner(p).isVisible().catch(() => false);
+            states.push({ i, video, follower });
+        }
+
+        const openStates = states.filter(s => !s.closed);
+        if (openStates.length === 0) {
+            this.incident('all-pages-closed', {});
+            return;
+        }
+
+        const playing = states.filter(s => s.video);
+        const state = await groupState(this.pages[openStates[0].i]).catch(e => ({ error: String(e?.message || e).slice(0, 200) }));
+        const group = state.groups?.find?.(g => g.GroupName === GROUP) || null;
+        const inGroup = group?.IsMember === true;
+        const groupPlaying = group?.State === 'Playing';
+
+        // Leadership invariants: a follower must never play, and two tabs
+        // must never both run playback.
+        for (const s of playing) {
+            if (s.follower) this.incident('follower-playing', { tab: s.i, time: s.video.time });
+        }
+        for (let a = 0; a < playing.length; a++) {
+            for (let b = a + 1; b < playing.length; b++) {
+                const diffS = Math.abs(playing[a].video.time - playing[b].video.time);
+                if (diffS > 5) {
+                    this.incident('tab-drift', { tabA: playing[a].i, tabB: playing[b].i, diffS });
+                }
+            }
+        }
+
+        const leaderIdx = playing.length ? playing[0].i : -1;
+        if (leaderIdx !== -1 && this.lastLeaderIdx !== -1 && leaderIdx !== this.lastLeaderIdx) {
+            event('beat', this.actor, { act: 'leader-change', from: this.lastLeaderIdx, to: leaderIdx });
+        }
+        if (leaderIdx !== -1) this.lastLeaderIdx = leaderIdx;
+
+        // Stuck: the group plays but no tab of this session has a player
+        // (e.g. a takeover that never completed).
+        if (groupPlaying && playing.length === 0) {
+            this.samplesSinceVideo++;
+            if (this.samplesSinceVideo >= 4) {
+                this.incident('takeover-stuck', { groupState: group?.State, since: this.samplesSinceVideo });
+                this.needsReplay = true;
+            }
+        } else if (groupPlaying && playing[0]?.video?.paused) {
+            this.samplesSinceVideo++;
+            if (this.samplesSinceVideo >= 4) {
+                this.incident('stuck-playback', { groupState: group?.State, video: 'paused' });
+            }
+        } else {
+            this.samplesSinceVideo = 0;
+        }
+
+        event('obs', this.actor, {
+            act: 'sample-tabs',
+            leaderTab: leaderIdx,
+            playingTabs: playing.map(s => s.i),
+            followers: states.filter(s => s.follower).length,
+            groupState: group?.State ?? null,
+            groupPlaying,
+            inGroup,
+            members: group?.Participants?.length ?? null,
+            leaderPosS: playing[0]?.video?.time ?? null,
+            leaderPaused: playing[0]?.video?.paused ?? null,
+            groupPosS: group?.CurrentPositionTicks ? group.CurrentPositionTicks / 10_000_000 : null
+        });
+
+        if (group && !inGroup) {
+            this.incident('membership-lost', { groupState: group.State });
+        }
+    }
+
+    async incident(act, extra = {}) {
+        this.incidentCount++;
+        event('incident', this.actor, { act, ...extra });
+        await shot(this.actor, this.pages[0], act);
+    }
+
+    // Occasional real user interactions: pause/unpause, a fake stall
+    // (drives the real buffering pipeline), or browse away and come back.
+    async interact() {
+        const page = this.pages[0];
+        const playerUp = await hasVideo(page);
+        let roll = Math.random();
+        if (!playerUp && roll < 0.55) roll = 0.75; // skip player-only actions
+        this.actionCount++;
+        try {
+            if (roll < 0.30) {
+                event('action', this.actor, { act: 'osd-pause' });
+                await osdTogglePause(page);
+                await page.waitForTimeout(S(rand(2, 6)));
+                await osdTogglePause(page);
+                event('action', this.actor, { act: 'osd-unpause' });
+            } else if (roll < 0.55) {
+                event('action', this.actor, { act: 'stall-begin' });
+                await simulateStall(page, true);
+                await page.waitForTimeout(S(rand(5, 15)));
+                await simulateStall(page, false);
+                event('action', this.actor, { act: 'stall-end' });
+            } else if (roll < 0.70 && !this.isTabs) {
+                // browse away from the player, come back later (real
+                // "close the player while in a group" behavior)
+                event('action', this.actor, { act: 'browse-away' });
+                await page.goto(`${BASE}/web/#/home`);
+                await page.waitForTimeout(S(rand(30, 90)));
+                event('action', this.actor, { act: 'browse-back-replay' });
+                if (await hasVideo(page)) return; // group playback auto-resumed
+                await playMovie(page, pickMovie(), "group");
+            } else if (this.isTabs && roll < 0.90) {
+                // tab churn: close a secondary tab, or sometimes the LEADER
+                // tab (exercises the Web Lock handover to a waiting tab)
+                const leaderVictim = Math.random() < 0.4;
+                const victim = leaderVictim ? 0 : rand(1, this.pages.length);
+                event('action', this.actor, { act: 'tab-close', tab: victim, leader: leaderVictim });
+                await this.pages[victim].close();
+                const fresh = await this.newPage();
+                await fresh.goto(BASE);
+                await fresh.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
+                this.pages[victim] = fresh;
+                event('action', this.actor, { act: 'tab-open', tab: victim });
+            }
+        } catch (e) {
+            event('incident', this.actor, { act: 'interact-failed', error: String(e?.message || e).slice(0, 200) });
+        }
+    }
+
+    // If the primary page died or playback is gone, rebuild the session.
+    async recover() {
+        try {
+            if (this.isTabs) {
+                const open = this.pages.filter(p => p && !p.isClosed());
+                if (open.length === TABS_N) {
+                    // Replay must go to the LEADER tab: a follower cannot
+                    // start group playback (takeover sheet instead).
+                    let leader = null;
+                    for (const p of open) {
+                        if (await banner(p).isVisible().catch(() => false)) { leader = p; break; }
+                    }
+                    if (leader && await hasVideo(leader)) return;
+                    if (leader) {
+                        await dismissDialogs(leader);
+                        await playMovie(leader, pickMovie(), 'group').catch(async (e) => {
+                            event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
+                        });
+                        return;
+                    }
+                    // No leader banner at all: fall through to rebuild.
+                }
+            } else if (this.pages[0] && !this.pages[0].isClosed()) {
+                if (await hasVideo(this.pages[0])) return;
+                // page alive but no player: replay (browse-away case, queue reset)
+                await dismissDialogs(this.pages[0]);
+                await playMovie(this.pages[0], pickMovie(), 'group').catch(async (e) => {
+                    event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
+                });
+                return;
+            }
+            event('incident', this.actor, { act: 'page-dead-rebuilding' });
+            for (const p of this.pages) { if (!p.isClosed()) await p.close().catch(() => {}); }
+            this.pages = [];
+            const page = await this.newPage();
+            await bringIntoGroup(page, this.actor, this.password);
+            this.pages.push(page);
+            if (this.isTabs) {
+                for (let i = 1; i < TABS_N; i++) {
+                    const p = await this.newPage();
+                    await p.goto(BASE);
+                    await p.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
+                    this.pages.push(p);
+                }
+            }
+            this.samplesSinceVideo = 0;
+        } catch (e) {
+            event('incident', this.actor, { act: 'recovery-failed', error: String(e?.message || e).slice(0, 200) });
+        }
+    }
+
+    async run() {
+        while (!shouldStop()) {
+            await new Promise(r => setTimeout(r, S(rand(12, 22))));
+            try {
+                await this.sample();
+            } catch (e) {
+                event('incident', this.actor, { act: 'sample-failed', error: String(e?.message || e).slice(0, 200) });
+                await this.recover();
+            }
+            if (this.needsReplay) {
+                this.needsReplay = false;
+                await this.recover();
+            }
+            if (Math.random() < 0.10) await this.interact();
+        }
+        event('beat', this.actor, { act: 'observer-end', actions: this.actionCount, incidents: this.incidentCount });
+    }
+}
+
+async function main() {
+    const browser = await chromium.launch({
+        args: ['--autoplay-policy=no-user-gesture-required']
+    });
+    event('beat', 'orchestrator', {
+        act: 'observer-campaign-start', users: USERS, tabsUser: TABS_USER,
+        tabs: TABS_N, movie: MOVIE, base: BASE.startsWith('http://localhost') ? BASE : 'remote',
+        durationSec: DURATION / 1000
+    });
+
+    const observers = [];
+    for (const u of USERS) {
+        const username = creds[`${CAMPAIGN}-${u}`] ? `${CAMPAIGN}-${u}` : u;
+        const obs = new WebObserver(browser, username, creds[`${CAMPAIGN}-${u}`] || creds[username] || 'chaospass');
+        await obs.start().catch(e => event('incident', username, { act: 'start-failed', error: String(e?.message || e).slice(0, 200) }));
+        if (THROTTLE_USER === u && obs.pages[0]) {
+            await throttle(obs.pages[0], 600_000);
+            event('action', username, { act: 'throttled-600KBps' });
+        }
+        observers.push(obs);
+    }
+    if (TABS_USER) {
+        const username = creds[`${CAMPAIGN}-${TABS_USER}`] ? `${CAMPAIGN}-${TABS_USER}` : TABS_USER;
+        const obs = new WebObserver(browser, username, creds[`${CAMPAIGN}-${TABS_USER}`] || creds[username] || 'chaospass', true);
+        await obs.start().catch(e => event('incident', username, { act: 'start-failed', error: String(e?.message || e).slice(0, 200) }));
+        observers.push(obs);
+    }
+
+    await Promise.all(observers.map(o => o.run()));
+    await browser.close();
+    event('beat', 'orchestrator', { act: 'observer-campaign-end' });
+    console.log('web observer done');
+}
+
+process.on('SIGTERM', () => { event('beat', 'orchestrator', { act: 'sigterm' }); process.exit(0); });
+process.on('SIGINT', () => { event('beat', 'orchestrator', { act: 'sigint' }); process.exit(0); });
+
+main().catch(e => { event('incident', 'orchestrator', { act: 'fatal', error: String(e?.message || e).slice(0, 300) }); process.exit(1); });

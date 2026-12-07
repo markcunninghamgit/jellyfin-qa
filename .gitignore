@@ -1,0 +1,20 @@
+# node
+node_modules/
+
+# playwright run output
+**/test-results/
+
+# server state and media (setup/run-server.sh; override with DATA_DIR)
+jellyfin-data/
+
+# image build scratch + optional source checkouts (setup/build-server-image.sh)
+docker-build-context/
+sources/
+
+# campaign output: contains random passwords and tunnel URLs.
+# commit only summary.txt / meta.txt, selectively and deliberately
+campaigns/runs/
+
+# artifacts
+*.log
+*.png
