@@ -15,13 +15,18 @@ tests exist, pass, and are committed.
    prune with the campaign dir itself protected by the active-hours rule).
    run-campaign.sh must NOT be edited while a campaign is running - wait
    for TABSDET to finish first.
-3. **sessions area: rapid churn consistency.** REST clients authenticating
-   and logging out in quick succession (the flapper persona's class):
-   assert /Sessions stays consistent (no duplicates per device id, no
-   stale entries after logout) and that device-id reuse never splits one
-   device into two sessions (the P2/P4 regression class, REST-only).
+3. **library area: watched-state propagation.** After playback crosses
+   the played threshold (or a near-end quit), the item's PlayCount
+   increments and the watched badge shows in the library UI - a browser
+   spec in features/library/ (new feature area) plus REST asserts on
+   UserData.PlayCount/Played across both clients (web + REST device).
 
 ## Done
+
+- sessions: rapid-churn consistency probe (churn-test.mjs, PASS):
+  24 auth/rotate/interleave cycles, one session per device at a
+  time, token rotation never splits a device, stable sessions
+  unaffected by third-device churn.
 
 - resume: cross-device position overwrite spec (cross-device-position
   .spec.js, PASS 1.3 min) - a paused browser never re-reports its
