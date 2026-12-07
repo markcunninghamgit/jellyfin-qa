@@ -6,21 +6,32 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **cross-device resume overwrite semantics.** The multi-tab specs cover
-   one profile in several tabs; the same last-write-wins question exists
-   ACROSS devices (watch on the phone, continue on the web, the phone's
-   stale session must not overwrite). Extend features/resume with a
-   two-client spec (browser + REST-harness "device") asserting the fresher
-   device wins.
-2. **tabs campaign with the resume-regressed detector.** The observer can
-   now see position regressions, but no long campaign has exercised the
-   tabs persona + the detector together. Run a 2-3 h TABS campaign and
-   triage any resume-regressed incidents.
-3. **campaign runs disk hygiene.** campaigns/runs/ accumulates
-   screenshots and events across runs; add a quota/prune helper
-   (setup/prune-campaign-runs.sh) and note it in the testing guide.
+1. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
+   TABSDET launched (3 h, gremlin + w1 + wt/3 tabs); triage
+   resume-regressed incidents (expected: zero, post pause-timer fix) when
+   it finishes, then close.
+2. **auto-prune at campaign wind-down.** Wire setup/prune-campaign-runs.sh
+   into run-campaign.sh's wind-down (after the summary is written, run the
+   prune with the campaign dir itself protected by the active-hours rule).
+   run-campaign.sh must NOT be edited while a campaign is running - wait
+   for TABSDET to finish first.
+3. **sessions area: rapid churn consistency.** REST clients authenticating
+   and logging out in quick succession (the flapper persona's class):
+   assert /Sessions stays consistent (no duplicates per device id, no
+   stale entries after logout) and that device-id reuse never splits one
+   device into two sessions (the P2/P4 regression class, REST-only).
 
 ## Done
+
+- resume: cross-device position overwrite spec (cross-device-position
+  .spec.js, PASS 1.3 min) - a paused browser never re-reports its
+  stale position, so a watching device (REST "phone") wins; resume
+  hands ownership back (last-write-wins across devices documented).
+
+- campaign runs disk hygiene (setup/prune-campaign-runs.sh, dry-run
+  verified): keeps the newest 15 runs + last 14 days, prunes old
+  screenshots, never touches recently-active runs; noted in the
+  testing guide.
 
 - resume on the transcode path (transcode-resume.spec.js, PASS 51s):
   PlayMethod Transcode + ffmpeg delta while playing, position saved

@@ -164,7 +164,10 @@ Env vars:
 
 Output: `campaigns/runs/<name>-<timestamp>/` — `events.jsonl` (every
 event/incident), `meta.txt` (parameters), `summary.txt` (written at the
-end), plus per-actor logs. **The directory contains random passwords and,
+end), plus per-actor logs. Old run dirs accumulate; bound them with
+`bash setup/prune-campaign-runs.sh --dry-run` (keeps the newest 15 runs
+and anything modified within 14 days, prunes old screenshots, never
+touches a run modified in the last 12 hours). **The directory contains random passwords and,
 in cloudflare mode, the tunnel URL — commit only `summary.txt` and
 `meta.txt`, never `creds.json` or `tunnel-url`.** The campaign dirs are
 gitignored.
