@@ -11,13 +11,26 @@ tests exist, pass, and are committed.
    interact/replay ~0 and resume-regressed only in non-restart shapes. The
    one GENUINE product finding to watch for: tab-leadership handover to a
    stale tab dragging the saved position backward (item 2).
-2. **tab-leadership: stale-leader handover drags saved position backward.**
-   TABSDET3 finding: at a leader-change, the new leader tab (184s behind)
-   reported its own stale position; saved position went 1058s -> 874s while
-   the group kept playing (the regression was in the RESUME position, not
-   the group position). Investigate the fork's tab-leadership code: does a
-   handover restart the new leader's progress reporting while its video is
-   still catching up? Classify, fix if clear, spec it.
+2. **tab-leadership handover: adopted tab opened playback 184s off the group
+   and dragged the saved position backward — ROOT-CAUSED, client fix in,
+   spec blocked.** TABSDET3 20:20:37 finding root-caused (was NOT a stale
+   backgrounded tab): the adopting leader's video OPENED at the wrong
+   position. QueueCore.startPlayback's queue-estimate branch re-advanced the
+   NewPlaylist update's StartPositionTicks — which the server already sends
+   as the CURRENT group position — from the queue's LastChange (the last
+   queue CHANGE), double-counting all play time since; the fresh video
+   opened at 873.8 = 675.0 (group position) + 198.8s (since the 20:16:57
+   queue reset) and its playbackstart/pause reports wrote 873.8 to
+   /Sessions/Playing/Progress, overwriting the saved 1058. Fix in
+   jellyfin-web-contrib syncplay-fork (advance only from the update's
+   receive time, only when the group was playing). Spec written:
+   features/syncplay/browser/specs/tab-handover-position.spec.js —
+   runnable-after-campaign (TABSDET4 holds the server until ~00:06 UTC) and
+   RED-until-rebuild: the served web bundle predates the fix, so it flips
+   green only after an image rebuild with WEB_DIR=jellyfin-web-contrib
+   syncplay-fork + container swap. By-design remainder: last-write-wins per
+   (user,item) and a correct adoption still moving the saved position to the
+   group position are legitimate (pinned by features/resume).
 3. **android app vs the headers-double (true client E2E).** Once no other
    emulator task runs: boot the emulator, install the debug APK, point the
    app at https://jellyfin.test:8443 (hosts entry + CA trust), configure the
