@@ -6,16 +6,31 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **resume on the transcode path.** All resume specs use direct-play
-   longvideo. Add a variant against TheHumanEquationFinal (HEVC -> transcode
-   for the web client): position reports during transcoded playback, resume
-   after mid-transcode quit, and the transcode session teardown on stop.
-2. **android e2e as a campaign beat.** clients/android/e2e-roundtrip.mjs is
-   green standalone; wire it as an optional beat in campaigns (e.g.
-   ANDROID_E2E=1 runs the round trip alongside a campaign and records the
-   PASS/FAIL into events.jsonl).
+1. **cross-device resume overwrite semantics.** The multi-tab specs cover
+   one profile in several tabs; the same last-write-wins question exists
+   ACROSS devices (watch on the phone, continue on the web, the phone's
+   stale session must not overwrite). Extend features/resume with a
+   two-client spec (browser + REST-harness "device") asserting the fresher
+   device wins.
+2. **tabs campaign with the resume-regressed detector.** The observer can
+   now see position regressions, but no long campaign has exercised the
+   tabs persona + the detector together. Run a 2-3 h TABS campaign and
+   triage any resume-regressed incidents.
+3. **campaign runs disk hygiene.** campaigns/runs/ accumulates
+   screenshots and events across runs; add a quota/prune helper
+   (setup/prune-campaign-runs.sh) and note it in the testing guide.
 
 ## Done
+
+- resume on the transcode path (transcode-resume.spec.js, PASS 51s):
+  PlayMethod Transcode + ffmpeg delta while playing, position saved
+  mid-encode, survives abrupt close, encode torn down after.
+
+- android e2e as a campaign beat (ANDROID_E2E=1, verified end to end
+  with E2EBEAT4: 12 events + verdict exit:0, all 55 lines valid
+  JSON). Found+fixed: e2e-roundtrip never exited (open CDP ws kept
+  node alive - two zombies from earlier runs); monitor `grep -c ||
+  echo 0` double-zero bug broke JSONL on incident-free campaigns.
 
 - campaign observer: real slow-friend via lib/rate-limit-proxy.mjs
   (1d5caa): --throttle-user's whole client routes through the proxy

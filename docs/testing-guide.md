@@ -156,6 +156,7 @@ Env vars:
 | `TABS_USER` / `TABS_N` | `wt` / `3` | same-login multi-tab user and tab count |
 | `MOVIE` | `longvideo` | `longvideo` \| `testvideo` \| `human` (HEVC) |
 | `ANDROID` | `0` | include the phone observer (see android-testing.md) |
+| `ANDROID_E2E` | `0` | run the android e2e round trip as a one-shot beat (boots the emulator headless if no device; mutually exclusive with `ANDROID=1`) |
 | `THROTTLE_USER` | — | throttle one web user's network (slow-friend) |
 | `IMAGE_TAG` | `jellyfin-syncplay:dev` | recorded in the campaign meta |
 | `BASE` | `http://localhost:8096` | server base URL |
