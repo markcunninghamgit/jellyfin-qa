@@ -17,9 +17,11 @@ tests exist, pass, and are committed.
    for TABSDET to finish first.
 3. **library area: watched-state propagation.** After playback crosses
    the played threshold (or a near-end quit), the item's PlayCount
-   increments and the watched badge shows in the library UI - a browser
-   spec in features/library/ (new feature area) plus REST asserts on
-   UserData.PlayCount/Played across both clients (web + REST device).
+   increments and the watched badge shows in the library UI. Two halves:
+   (a) REST - PlayCount/Played transitions via PlayedItems endpoints
+   (runnable anytime); (b) browser - the watched badge in the library UI
+   after a near-end quit (BLOCKED while TABSDET runs: two playwright
+   instances share the root test-results dir - known collision hazard).
 
 ## Done
 
