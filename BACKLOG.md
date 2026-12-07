@@ -15,13 +15,16 @@ tests exist, pass, and are committed.
    prune with the campaign dir itself protected by the active-hours rule).
    run-campaign.sh must NOT be edited while a campaign is running - wait
    for TABSDET to finish first.
-3. **library area: watched-state propagation.** After playback crosses
-   the played threshold (or a near-end quit), the item's PlayCount
-   increments and the watched badge shows in the library UI. Two halves:
-   (a) REST - PlayCount/Played transitions via PlayedItems endpoints
-   (runnable anytime); (b) browser - the watched badge in the library UI
-   after a near-end quit (BLOCKED while TABSDET runs: two playwright
-   instances share the root test-results dir - known collision hazard).
+3. **library area: watched badge in the UI.** REST half DONE
+   (watched-state-test.mjs, 14 asserts). Remaining: browser spec - the
+   watched badge/check mark shows on the movie card after a near-end quit
+   and disappears after unmark (BLOCKED while TABSDET runs: concurrent
+   playwright instances share the root test-results dir).
+4. **observer: hidden-card interact flake.** TABSDET + several campaigns
+   show repeated interact-failed/replay-failed with `.card` present but
+   hidden (offsetParent null) - likely a drawer/dialog overlay the
+   dismissDialogs() path misses. Reproduce in a small spec, find the
+   overlay, fix dismissDialogs.
 
 ## Done
 
