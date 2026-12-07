@@ -14,26 +14,25 @@ tests exist, pass, and are committed.
    force-stops + relaunches the app to assert the entries persist (the
    Room DB round trip through the real UI — headers-smoke.sh only proves
    it by seeding the DB out-of-band).
-2. **browser-level subtitle specs (features/subtitles/browser).** The API
-   triage (features/subtitles/FINDINGS.md, api specs both green) pinned the
-   server contracts; the real-UI behavior is still untested. Three specs:
-   (a) issue-1 live-refresh repro — subtitle editor open in one session,
-   download/delete in another: today the open dialog NEVER refreshes (no
-   server push exists; LibraryChanged is batched 30 min) and a failed
-   download still toasts "Download queued." — pin the broken behavior so a
-   server-push fix flips it green; (b) issue-2 menu gating — bob in the real
-   UI: "Edit subtitles" absent from the context menu
-   (EnableSubtitleManagement=false), OSD subtitle menu lists only
-   selectable streams, no fetching-spinner-to-nowhere (searchForSubtitles/
-   downloadRemoteSubtitles in subtitleeditor.js have no .catch — a 403
-   leaves the loading overlay up); (c) issue-3 mid-playback deletion —
-   play testvideo with an uploaded external sub selected, delete the sub
-   from a second admin session: cues keep rendering, seek survives,
-   re-select after delete hits the 500 delivery route (assert the client
-   shows a handled failure, not a silent no-op), fresh sessions no longer
-   list the track. NOTE: must NOT run while a chaos campaign holds the
-   server (needs the browser + testvideo) — check `campaigns/runs/` and the
-   campaign guard first, and clean up any uploaded subtitles afterwards.
+2. **browser-level subtitle specs (features/subtitles/browser).** IN
+   PROGRESS: features/subtitles/browser now pins the editor UI lifecycle
+   (open via "Edit subtitles" on the details page, upload + delete from
+   the dialog on testvideo) and issue-2's error handling - a 403 search/
+   download as a non-admin must surface an error toast and release the
+   loading overlay (the web fix adds the missing .catch handlers; against
+   the pre-fix web bundle this is red until the image rebuild), plus the
+   issue-1 live-refresh test (open editor + API upload from another
+   session -> the SubtitleChanged push refreshes the list), expected-red
+   until the server's SubtitleChanged push and the rebuilt web image are
+   both live. STILL OPEN from the original triage: (c) issue-3 mid-playback
+   deletion - play testvideo with an uploaded external sub selected,
+   delete the sub from a second admin session: cues keep rendering, seek
+   survives, re-select after delete hits the 500 delivery route (assert
+   the client shows a handled failure, not a silent no-op), fresh sessions
+   no longer list the track. NOTE: must NOT run while a chaos campaign
+   holds the server (needs the browser + testvideo) — check
+   `campaigns/runs/` and the campaign guard first, and clean up any
+   uploaded subtitles afterwards.
 2. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
    TABSDET/TABSDET2 both aborted (TABSDET2 invalidated - server image
    rebuilt 02:50 UTC from the wrong checkout was missing the fork's
