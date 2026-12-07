@@ -1,0 +1,3 @@
+# frp server (cloudflared stand-in, edge side).
+bindPort = 7000
+auth.token = "qa-tunnel-token"

@@ -1,0 +1,102 @@
+name: headers-double
+
+# Local double of a Cloudflare-Access-style boundary for testing per-server
+# custom header injection (the android custom-headers / CF Access feature).
+#
+#   client (Node specs, later the emulator)
+#     -> https://jellyfin.test:8443  (edge: Caddy, TLS, header enforcement,
+#                                     302->login.test / 403 reject modes,
+#                                     idle timeout, WS passthrough)
+#     -> frps (edge net) <-outbound tunnel- frpc (bridges edge+origin nets)
+#     -> jellyfin (origin net only: NO published ports)
+#     -> dummy (origin net, second "app" for token-scoping tests)
+#
+# The edge enforces the configured headers on EVERY route (API, images,
+# /socket websocket, media streams) exactly like Cloudflare Access: a request
+# without the exact header pair never reaches the origin.
+#
+# Env knobs (see Caddyfile): EDGE_ID_VALUE / EDGE_SECRET_VALUE (the required
+# CF-Access-Client-Id / -Secret pair), OTHER_* for the dummy service,
+# EDGE_IDLE_TIMEOUT (Cloudflare drops idle proxied conns ~100s),
+# REJECT_SNIPPET (reject302 | reject403), EDGE_HEADER_ID / EDGE_HEADER_SECRET
+# (raw-header mode: arbitrary header names instead of the CF pair).
+
+networks:
+  edge: {}
+  origin: {}
+
+services:
+  edge:
+    image: caddy:2-alpine
+    ports:
+      - "8443:443"
+    networks: [edge]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./mock-login:/srv/login:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      EDGE_HEADER_ID: ${EDGE_HEADER_ID:-CF-Access-Client-Id}
+      EDGE_HEADER_SECRET: ${EDGE_HEADER_SECRET:-CF-Access-Client-Secret}
+      EDGE_ID_VALUE: ${EDGE_ID_VALUE:-qa-client-id}
+      EDGE_SECRET_VALUE: ${EDGE_SECRET_VALUE:-qa-client-secret}
+      OTHER_ID_VALUE: ${OTHER_ID_VALUE:-other-id}
+      OTHER_SECRET_VALUE: ${OTHER_SECRET_VALUE:-other-secret}
+      EDGE_IDLE_TIMEOUT: ${EDGE_IDLE_TIMEOUT:-100s}
+      REJECT_SNIPPET: ${REJECT_SNIPPET:-reject302}
+
+  mock-login:
+    image: nginx:alpine
+    networks: [edge]
+    volumes:
+      - ./mock-login:/usr/share/nginx/html:ro
+
+  # frp binaries: fatedier/frp on docker hub is stuck at 0.9.0 (INI era);
+  # current releases are github-only. setup/headers-double/get-frp.sh fetches
+  # them into bin/ (gitignored); they are mounted into debian here.
+  frps:
+    image: debian:trixie-slim
+    entrypoint: ["/usr/local/bin/frps"]
+    command: ["-c", "/etc/frp/frps.toml"]
+    networks: [edge]
+    volumes:
+      - ./frps.toml:/etc/frp/frps.toml:ro
+      - ./bin/frps:/usr/local/bin/frps:ro
+
+  frpc:
+    image: debian:trixie-slim
+    entrypoint: ["/usr/local/bin/frpc"]
+    command: ["-c", "/etc/frp/frpc.toml"]
+    # frpc bridges both nets: it dials OUT to frps on the edge net. Docker
+    # bridge networks do not route through it, so edge containers still
+    # cannot reach the origin directly - only via the tunnel.
+    networks: [edge, origin]
+    volumes:
+      - ./frpc.toml:/etc/frp/frpc.toml:ro
+      - ./bin/frpc:/usr/local/bin/frpc:ro
+    depends_on: [frps]
+
+  jellyfin:
+    # vanilla-equivalent server is fine here (headers are client-side), but
+    # the built dev image is what we have locally.
+    image: ${JELLYFIN_IMAGE:-jellyfin-syncplay:dev}
+    networks: [origin]
+    # NO ports: the origin is reachable only through the tunnel.
+    environment:
+      JELLYFIN_PublishedServerUrl: https://jellyfin.test:8443
+    volumes:
+      - hd-jellyfin-config:/config
+      - hd-media:/media
+
+  dummy:
+    image: nginx:alpine
+    networks: [origin]
+    volumes:
+      - ./dummy-service:/usr/share/nginx/html:ro
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  hd-jellyfin-config: {}
+  hd-media: {}

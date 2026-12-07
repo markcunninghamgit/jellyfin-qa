@@ -1,0 +1,63 @@
+# Edge proxy for the headers-double: mimics Cloudflare Access in front of a
+# tunnel. Every knob is env-driven (see docker-compose.yml) so specs can
+# reconfigure behavior with a container restart, no rebuild.
+
+{
+	servers {
+		timeouts {
+			# Cloudflare drops idle proxied connections ~100s (non-Enterprise).
+			idle {$EDGE_IDLE_TIMEOUT:100s}
+		}
+	}
+}
+
+# Rejection snippets. Access-style: 302 to an HTML login page. Generic proxy:
+# bare 403/401. Selected via {$REJECT_SNIPPET:reject302}.
+(reject302) {
+	redir https://login.test:8443/ 302
+}
+(reject403) {
+	respond "denied" 403
+}
+(reject401) {
+	respond "denied" 401
+}
+
+https://jellyfin.test {
+	tls internal
+
+	@allowed {
+		header {$EDGE_HEADER_ID:CF-Access-Client-Id} {$EDGE_ID_VALUE:qa-client-id}
+		header {$EDGE_HEADER_SECRET:CF-Access-Client-Secret} {$EDGE_SECRET_VALUE:qa-client-secret}
+	}
+
+	handle @allowed {
+		reverse_proxy frps:8100
+	}
+	handle {
+		import {$REJECT_SNIPPET:reject302}
+	}
+}
+
+https://other.test {
+	tls internal
+
+	@allowed {
+		header {$EDGE_HEADER_ID:CF-Access-Client-Id} {$OTHER_ID_VALUE:other-id}
+		header {$EDGE_HEADER_SECRET:CF-Access-Client-Secret} {$OTHER_SECRET_VALUE:other-secret}
+	}
+
+	handle @allowed {
+		reverse_proxy frps:8101
+	}
+	handle {
+		import {$REJECT_SNIPPET:reject302}
+	}
+}
+
+# The 302 rejection target: an HTML login page, like <team>.cloudflareaccess.com.
+https://login.test {
+	tls internal
+	root * /srv/login
+	file_server
+}

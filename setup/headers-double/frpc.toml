@@ -1,0 +1,19 @@
+# frp client (cloudflared stand-in, origin side). Dials OUT to frps; the
+# origin has no inbound path to the edge.
+serverAddr = "frps"
+serverPort = 7000
+auth.token = "qa-tunnel-token"
+
+[[proxies]]
+name = "jellyfin"
+type = "tcp"
+localIP = "jellyfin"
+localPort = 8096
+remotePort = 8100
+
+[[proxies]]
+name = "dummy"
+type = "tcp"
+localIP = "dummy"
+localPort = 80
+remotePort = 8101

@@ -18,3 +18,8 @@ campaigns/runs/
 # artifacts
 *.log
 *.png
+
+# local reference material, not part of the repo (e.g. AI handoffs, scratch)
+tmp/
+setup/headers-double/bin/
+setup/headers-double/ca/

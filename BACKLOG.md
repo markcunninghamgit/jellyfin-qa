@@ -36,6 +36,17 @@ tests exist, pass, and are committed.
    is correct right after. Check the fork's GroupJoined/New path - possibly a
    real bug worth a fork fix + spec assertion.
 
+7. **headers-double: Envoy edge.** Caddy cannot fire an idle timeout on
+   hijacked (websocket) streams, so Cloudflare's ~100s idle disconnect is
+   not modeled (rows 6-7 use a deterministic forced drop). Migrate the edge
+   to Envoy (stream_idle_timeout) for full fidelity; keep Caddy as the
+   lightweight fallback.
+
+8. **android: automated UI framework (Maestro or Compose-test).** Fast path
+   first: emulator screenshots reviewed visually (the garbled header-editing
+   screen triage). Then a proper automated UI suite for the android app
+   screens, starting with the custom-headers settings flow.
+
 ## Done
 
 - sessions: remote control protocol spec (remote-control-test.mjs,
