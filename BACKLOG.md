@@ -12,22 +12,29 @@ tests exist, pass, and are committed.
    GroupInfoDto fields; every membership-lost was an observer misread).
    Image rebuilt from syncplay-fork + provenance labels added; relaunch
    as TABSDET3 after the rebuild completes, then triage as planned.
-2. **auto-prune at campaign wind-down.** Wire setup/prune-campaign-runs.sh
-   into run-campaign.sh's wind-down (after the summary is written, run the
-   prune with the campaign dir itself protected by the active-hours rule).
-   run-campaign.sh must NOT be edited while a campaign is running - wait
-   for TABSDET to finish first.
-3. **library area: watched badge in the UI.** REST half DONE
-   (watched-state-test.mjs, 14 asserts). Browser spec WRITTEN and staged
-   (watched-badge.spec.js; selector verified against cardBuilder.js) -
-   RUN it as soon as TABSDET finishes, then close.
-5. **observer: verify replay-raced-player fix.** (verification moves to
-   TABSDET3 - TABSDET2's data is invalid.) Root cause found by
+2. DONE this pass: run-campaign.sh wind-down now runs
+   setup/prune-campaign-runs.sh (active-hours rule protects the live dir).
+3. DONE this pass: watched-badge.spec.js PASS. Findings: the movies view
+   renders React cards (badge = .playedIndicator .indicatorIcon on a MUI
+   svg, no .check class) and the React Query cache is IndexedDB-persisted
+   (60s staleTime), so out-of-band REST unmarks need the UI Watched button
+   (mutation invalidation) rather than a reload.
+5. **observer: verify replay-raced-player fix.** IN FLIGHT: TABSDET3
+   (launched 19:27 UTC on the provenance-labeled syncplay-fork image;
+   early samples healthy: inGroup true, drift 0, 0 incidents). Root cause found by
    correlating TABSDET events: every hidden-card failure follows
    browse-back-replay - the group's auto-opened player covers the cards
    mid-playMovie. Fixed (replay catch paths now treat an appeared video as
    success, 'replay-raced-player' beat). Verify in the next campaign that
    interact/replay failures drop.
+
+## Open items (new)
+
+6. **server: /SyncPlay/New response DTO quirk.** The New response reports
+   IsMember=false/IsSelf=false for the creating session (the session->group
+   map apparently is not updated when building that first DTO); /SyncPlay/List
+   is correct right after. Check the fork's GroupJoined/New path - possibly a
+   real bug worth a fork fix + spec assertion.
 
 ## Done
 

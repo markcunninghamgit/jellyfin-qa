@@ -271,4 +271,10 @@ if drifts:
     print(f'driftS: n={len(drifts)} median={drifts[len(drifts)//2]:.1f} p95={drifts[int(len(drifts)*0.95)]:.1f} max={drifts[-1]:.1f}')
 EOF
 cat "$DIR/summary.txt"
+
+# Disk hygiene: prune old run dirs. The prune script never touches a dir
+# modified in the last ACTIVE_HOURS, so this run's own dir is protected;
+# failures are non-fatal.
+bash "$REPO/setup/prune-campaign-runs.sh" || log "prune skipped/failed (non-fatal)"
+
 log "campaign $NAME done"

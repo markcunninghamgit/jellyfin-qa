@@ -57,17 +57,34 @@ test('a near-end quit shows the watched badge on the movie card', async ({ brows
     expect(ud.Played).toBe(true);
 
     // The library card shows the played indicator (check icon).
+    // (.card first-in-DOM can be a hidden backdropCard from drawer chrome, so
+    // wait for the longvideo card itself, not .first() of all cards.)
     await page.goto(`${page.url().split('/web')[0]}/web/#/movies`);
-    await page.locator('.card').first().waitFor({ timeout: 30_000 });
     const card = page.locator('.card').filter({ hasText: 'longvideo' }).first();
-    await expect(card.locator('.playedIndicator .indicatorIcon.check')).toBeVisible();
+    await card.waitFor({ timeout: 30_000 });
+    // .indicatorIcon is shared by the classic (span.material-icons.check) and
+    // React (MUI CheckIcon svg) cards; only the classic one adds .check.
+    await expect(card.locator('.playedIndicator .indicatorIcon')).toBeVisible();
 
-    // Unmarking removes the badge.
-    await markUnplayed(page, cr, item);
-    await page.reload();
-    await page.locator('.card').first().waitFor({ timeout: 30_000 });
-    const card2 = page.locator('.card').filter({ hasText: 'longvideo' }).first();
-    await expect(card2.locator('.playedIndicator')).toHaveCount(0);
+    // Unmarking via the card's Watched button removes the badge. The mutation
+    // invalidates the items query, so no reload is needed (an out-of-band REST
+    // unmark + reload would serve the IndexedDB-persisted React Query cache
+    // for up to its 60s staleTime - expected, not a bug).
+    await card.hover();
+    const watchedBtn = card.locator('button[title="Watched"]');
+    await watchedBtn.waitFor({ timeout: 10_000 });
+    await watchedBtn.click();
+    await expect(card.locator('.playedIndicator')).toHaveCount(0);
+    // ...and the server agrees.
+    await expect.poll(async () => {
+        return await page.evaluate(async ({ token, userId, item }) => {
+            const r = await fetch(`/Users/${userId}/Items/${item}`, {
+                cache: 'no-store',
+                headers: { 'Authorization': `MediaBrowser Token="${token}"` }
+            });
+            return (await r.json()).UserData.Played;
+        }, { token: cr.token, userId: cr.userId, item });
+    }, { timeout: 10_000 }).toBe(false);
 
     await context.close();
 });
