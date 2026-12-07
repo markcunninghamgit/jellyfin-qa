@@ -6,34 +6,46 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **resume: abrupt-close position window.** Kill a tab mid-play without a
-   stop event; assert the saved position is within one progress interval
-   (~10 s) of the last seek. Guards the pause-timer fix's reporting path.
-2. **sessions: feature area.** Feature extraction of the generic browser
-   helpers (login, playMovie, videoPosition) from features/syncplay/browser/
-   into lib/ or a shared location — features/resume already imports across
-   feature dirs, which breaks the layering rule. Then a sessions feature area:
-   auth, session listing per device, logout cleanup, per-user device identity
-   (pairs with server P2 + android P4).
-3. **server-restart drill as a script.** The manual procedure from the daytime
+1. **sessions: browser lifecycle spec.** The api half of the sessions area is
+   done (identity scenario, 12 asserts). Remaining: browser spec - login
+   creates a "Jellyfin Web" session visible in /Sessions, sign out via the
+   user menu removes it (features/sessions/browser/; config copied, specs
+   dir exists). NOTE: never run two playwright instances concurrently -
+   they share test-results/ and the server, and stomp each other's
+   artifacts (this caused two false failures this session).
+2. **server-restart drill as a script.** The manual procedure from the daytime
    campaign (note groups, docker restart, wait for health, assert clients
    recover: REST rejoin vs stuck) as setup/restart-drill.sh + assertions.
-4. **stutter env-gated variants: run once against the current image.**
-   STUTTER_HEVC=1 (transcode stress with TheHumanEquationFinal) and
-   STUTTER_NET=1 (real 40KB/s throttle) have never run against the image with
-   the resume fix + StyleCop reorder. Run, triage, record verdicts in
+3. **stutter env-gated variants: run once against the current image.**
+   STUTTER_HEVC=1 PASSED (41s, both members synced within 10s through the
+   HEVC transcode). STUTTER_NET=1 re-running after the timeout fix (spec
+   bug: 600s expect vs 180s test cap). Record final verdicts in
    docs/testing-guide.md.
-5. **campaign observer: position-drift sampling.** Extend
+4. **campaign observer: position-drift sampling.** Extend
    features/syncplay/campaigns/browser-observer.mjs to sample each observer's
    saved resume position (REST /Users/{id}/Items/{id}) over time and flag
    regressions beyond one progress interval — turns the multi-tab position
    bug class into a campaign-detectable incident.
-6. **android: general app e2e.** The drivers exist (clients/android/) but only
+5. **android: general app e2e.** The drivers exist (clients/android/) but only
    feature-specific smokes use them. Add a login -> browse -> play -> stop
    round trip spec runnable headless against the emulator, wired into a
    `ANDROID=1` campaign beat.
 
 ## Done
+
+- resume: abrupt-close position window (abrupt-close-position.spec.js,
+  30s, passing) - kill a tab mid-play; saved position stays within one
+  progress interval of the kill position, strictly past the seek, and a
+  fresh session sees it un-regressed.
+
+- lib/browser/helpers.mjs: generic browser helpers extracted from
+  features/syncplay (login/playback/throttle/stall); syncplay helpers
+  re-export them; features/resume imports the shared lib (layering fixed).
+
+- sessions: api probe (sessions-test.mjs identity) - per-device session
+  identity, token rotation, REST+ws one-session guard (P2/android P4
+  regression class), clean ws close ends the session (REST token
+  survives), logout cleanup. 12 asserts PASS.
 
 - resume: browser spec for quitting near the end (near-end-quit.spec.js) -
   96% report marks watched + clears position; abrupt close cannot resurrect
