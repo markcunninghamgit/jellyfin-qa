@@ -1,0 +1,6 @@
+campaign TABSDET summary (ABORTED at ~121/180 min by an app-server restart; generated post-hoc)
+events by kind: {'beat': 21, 'action': 902, 'obs': 870, 'incident': 54}
+actors: {'orchestrator': 15, 'g1': 842, 'TABSDET-w1': 464, 'TABSDET-wt': 526}
+top acts: {'sample': 434, 'sample-tabs': 433, 'burst-pause': 175, 'burst-unpause': 175, 'seek': 125, 'pause': 94, 'unpause': 78, 'buffer': 39, 'ready-after-buffer': 39, 'ping': 38, 'tab-close': 29, 'tab-open': 29}
+driftS: n=294 median=0.0 p95=0.1 max=0.3
+unparseable lines (truncated write at kill): 1
