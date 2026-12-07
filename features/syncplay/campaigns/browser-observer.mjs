@@ -100,6 +100,7 @@ function parseBanner(text) {
 async function groupState(page) {
     return page.evaluate(async () => {
         let token = null;
+        let userId = null;
         for (let i = 0; i < localStorage.length; i++) {
             const v = localStorage.getItem(localStorage.key(i));
             if (v && v.includes('AccessToken')) {
@@ -109,6 +110,9 @@ async function groupState(page) {
                         || (j.Servers && j.Servers[0] && j.Servers[0].AccessToken)
                         || Object.values(j).flatMap?.(x => x?.AccessToken ? [x.AccessToken] : [])?.[0]
                         || token;
+                    userId = j.UserId
+                        || (j.Servers && j.Servers[0] && j.Servers[0].UserId)
+                        || userId;
                 } catch { /* not json */ }
             }
         }
@@ -117,8 +121,46 @@ async function groupState(page) {
             headers: { 'Authorization': `MediaBrowser Token="${token}"` }
         });
         const groups = await res.json();
-        return { groups };
+        return { groups, userId };
     });
+}
+
+// The saved resume position for the given item, from the server's view
+// (UserData.PlaybackPositionTicks), read inside the page session. Returns
+// { posS, played, runTimeS } or null when it cannot be read (no group
+// item, no credentials, network hiccup - callers treat null as "no data").
+async function savedResume(page, itemId) {
+    if (!itemId) return null;
+    return page.evaluate(async (itemId) => {
+        let token = null;
+        let userId = null;
+        for (let i = 0; i < localStorage.length; i++) {
+            const v = localStorage.getItem(localStorage.key(i));
+            if (v && v.includes('AccessToken')) {
+                try {
+                    const j = JSON.parse(v);
+                    token = j.AccessToken
+                        || (j.Servers && j.Servers[0] && j.Servers[0].AccessToken)
+                        || null;
+                    userId = j.UserId
+                        || (j.Servers && j.Servers[0] && j.Servers[0].UserId)
+                        || null;
+                } catch { /* not json */ }
+            }
+        }
+        if (!token || !userId) return null;
+        const res = await fetch(`/Users/${userId}/Items/${itemId}`, {
+            headers: { 'Authorization': `MediaBrowser Token="${token}"` }
+        });
+        if (!res.ok) return null;
+        const item = await res.json();
+        const ud = item.UserData || {};
+        return {
+            posS: (ud.PlaybackPositionTicks || 0) / 10000000,
+            played: ud.Played === true,
+            runTimeS: (item.RunTimeTicks || 0) / 10000000
+        };
+    }, itemId).catch(() => null);
 }
 
 // Authenticated if a token is in localStorage. The guest shell also shows the
@@ -219,6 +261,52 @@ class WebObserver {
         this.incidentCount = 0;
         this.actionCount = 0;
         this.lastLeaderIdx = -1;
+        this.resumeItem = null;
+        this.lastResumePos = null;
+        this.lastResumeVideoS = null;
+    }
+
+    // Saved-resume-position drift watch (the multi-tab stale-position bug
+    // class): sample the server's saved resume position for the group's
+    // current item and flag a backward jump beyond one progress interval
+    // (~10 s + slack). Sampled while paused too - that is exactly when a
+    // stale tab's timer used to re-report an old position and overwrite
+    // fresher progress. A position reset to 0 near the item's end is the
+    // by-design watched-clear (MaxResumePct), not an incident.
+    // videoS: this session's own playback position this sample. A backward
+    // jump in BOTH the video and the saved position is a group seek
+    // (legitimate: everyone moved). A backward saved position while the
+    // video did NOT move backward is a stale-position overwrite - the
+    // multi-tab bug class this watch exists to catch.
+    async checkResume(page, group, videoS) {
+        const itemId = group?.PlayingItemId ?? null;
+        if (itemId !== this.resumeItem) {
+            this.resumeItem = itemId; // media switch: reset the baseline
+            this.lastResumePos = null;
+        }
+        const seeked = (
+            videoS !== null && videoS !== undefined
+            && this.lastResumeVideoS !== null
+            && (this.lastResumeVideoS - videoS) > 12
+        );
+        this.lastResumeVideoS = (videoS === undefined) ? null : videoS;
+        if (seeked) this.lastResumePos = null; // we moved with the group: new baseline
+        if (!itemId) return null;
+        const saved = await savedResume(page, itemId);
+        if (!saved) return null;
+        const prev = this.lastResumePos;
+        this.lastResumePos = saved.posS;
+        if (prev === null) return saved;
+        const drop = prev - saved.posS;
+        const nearEnd = saved.runTimeS > 0 && prev > 0.9 * saved.runTimeS;
+        if (drop > 12 && !(saved.posS === 0 && (saved.played || nearEnd))) {
+            this.incident('resume-regressed', {
+                fromS: Math.round(prev), toS: Math.round(saved.posS),
+                dropS: Math.round(drop), videoS: videoS === null ? null : Math.round(videoS),
+                item: String(itemId).slice(0, 8)
+            });
+        }
+        return saved;
     }
 
     async start() {
@@ -287,6 +375,8 @@ class WebObserver {
             ? Math.abs(video.time - group.CurrentPositionTicks / 10_000_000)
             : null;
 
+        const saved = await this.checkResume(page, group, video ? video.time : null).catch(() => null);
+
         event('obs', this.actor, {
             act: 'sample',
             videoTime: video?.time ?? null,
@@ -299,6 +389,7 @@ class WebObserver {
             waiting,
             banner: /group/i.test(banner || ''),
             driftS,
+            savedPosS: saved?.posS ?? null,
             inGroup
         });
 
@@ -397,6 +488,8 @@ class WebObserver {
             }
         }
 
+        const saved = await this.checkResume(this.pages[openStates[0].i], group, playing[0]?.video?.time ?? null).catch(() => null);
+
         const leaderIdx = playing.length ? playing[0].i : -1;
         if (leaderIdx !== -1 && this.lastLeaderIdx !== -1 && leaderIdx !== this.lastLeaderIdx) {
             event('beat', this.actor, { act: 'leader-change', from: this.lastLeaderIdx, to: leaderIdx });
@@ -431,7 +524,8 @@ class WebObserver {
             members: group?.Participants?.length ?? null,
             leaderPosS: playing[0]?.video?.time ?? null,
             leaderPaused: playing[0]?.video?.paused ?? null,
-            groupPosS: group?.CurrentPositionTicks ? group.CurrentPositionTicks / 10_000_000 : null
+            groupPosS: group?.CurrentPositionTicks ? group.CurrentPositionTicks / 10_000_000 : null,
+            savedPosS: saved?.posS ?? null
         });
 
         if (group && !inGroup) {
