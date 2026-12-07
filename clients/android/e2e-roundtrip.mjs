@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
+import { api, ADMIN_PW } from '../../lib/api.mjs';
 
 const BASE = process.env.BASE || 'http://10.0.2.2:8096';
 const AVD = process.env.AVD || 'testavd';
@@ -47,7 +48,7 @@ async function ensureEmulator() {
     let state = adb('get-state');
     if (state === 'device') { pass('emulator already running'); return true; }
     console.log('booting emulator headless...');
-    const proc = spawn(EMU, ['-avd', AVD, '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect'], {
+    const proc = spawn(EMU, ['-avd', AVD, '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'angle_indirect'], {
         detached: true, stdio: 'ignore', env: { ...process.env, ANDROID_HOME: SDK, ANDROID_SDK_ROOT: SDK }
     });
     proc.unref();
@@ -72,11 +73,18 @@ async function ensureApp() {
         const installed = adb('shell pm list packages').includes(APP.split('.')[0]);
         check(installed, `app installed (${APP})`);
         if (!installed) return null;
-        adb(`shell am start -n ${APP}/org.jellyfin.mobile.MainActivity`);
-        await sleep(8000);
-        pid = appPid();
     }
-    check(!!pid, 'app launched');
+    // Always bring to front (the emulator may be sitting on the launcher)
+    // and dismiss the startup system dialogs (battery-optimization notice).
+    adb(`shell am start -n ${APP}/org.jellyfin.mobile.MainActivity`);
+    await sleep(8000);
+    for (let i = 0; i < 3; i++) {
+        if (!uiXml().includes('text=\"OK\"') && !uiXml().includes('text="OK"')) break;
+        tapText('OK');
+        await sleep(1500);
+    }
+    pid = appPid();
+    check(!!pid, 'app launched (dialogs dismissed)');
     return pid;
 }
 
@@ -88,7 +96,7 @@ const pending = new Map();
 async function cdpConnect(maxSeconds = 60) {
     for (let i = 0; i < maxSeconds / 5; i++) {
         try {
-            const targets = await (await fetch(`${CDP}/json`)).json();
+            const targets = await (await fetch(`${CDP}/json`, { signal: AbortSignal.timeout(3000) })).json();
             const page = targets.find(t => t.type === 'page');
             if (page) {
                 ws = new WebSocket(page.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
@@ -106,18 +114,60 @@ async function cdpConnect(maxSeconds = 60) {
     return null;
 }
 
+// Every CDP call is bounded: a page reload can invalidate the execution
+// context and leave the promise pending forever.
 function send(method, params = {}) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
         const mid = ++msgId;
-        pending.set(mid, resolve);
-        ws.send(JSON.stringify({ id: mid, method, params }));
+        const timer = setTimeout(() => {
+            pending.delete(mid);
+            reject(new Error(`cdp timeout: ${method}`));
+        }, 20_000);
+        pending.set(mid, (msg) => { clearTimeout(timer); resolve(msg); });
+        try {
+            ws.send(JSON.stringify({ id: mid, method, params }));
+        } catch (e) {
+            clearTimeout(timer); pending.delete(mid);
+            reject(e);
+        }
     });
 }
 
 async function evaluate(expr) {
-    const res = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
-    if (res.result?.exceptionDetails) throw new Error(JSON.stringify(res.result.exceptionDetails).slice(0, 200));
-    return res.result?.result?.value;
+    try {
+        const res = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+        if (res.result?.exceptionDetails) throw new Error(JSON.stringify(res.result.exceptionDetails).slice(0, 200));
+        return res.result?.result?.value;
+    } catch (e) {
+        // The page may have reloaded (hash route transitions can do a full
+        // load): reconnect the CDP session once and retry the expression.
+        try { ws.close(); } catch { /* already closed */ }
+        const pid = appPid();
+        if (!pid) throw e;
+        adb(`forward tcp:${PORT} localabstract:webview_devtools_remote_${pid}`);
+        if (!await cdpConnect(30)) throw e;
+        const res = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+        return res.result?.result?.value;
+    }
+}
+
+// Dispatches a REAL tap (CDP input event) at the center of the first
+// element matching the selector - a trusted user gesture, which matters
+// for starting playback (an untrusted JS click can be ignored by the
+// WebView's media gesture policy).
+async function realTap(selector) {
+    const rect = await evaluate(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    })()`);
+    if (!rect) return false;
+    const { x, y } = JSON.parse(rect);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    return true;
 }
 
 // ---------------------------------------------------------------- native UI
@@ -173,6 +223,26 @@ async function videoState() {
     })()`);
 }
 
+// ---------------------------------------------------------------- server truth
+// The app plays via the NATIVE media3 player - no <video> element ever
+// exists in the WebView - so playback is verified server-side: the app's
+// session must report a now-playing item with an advancing position.
+async function appPlayState() {
+    const auth = await api('/Users/AuthenticateByName', {
+        method: 'POST', deviceId: 'e2e-roundtrip-harness',
+        body: { Username: 'admin', Pw: ADMIN_PW }
+    });
+    const token = auth.data.AccessToken;
+    const list = await api('/Sessions', { token, deviceId: 'e2e-roundtrip-harness' });
+    const mine = (list.data || []).find(s => /android|mobile/i.test((s.Client || '') + ' ' + (s.Device || '')));
+    return {
+        id: mine?.Id, client: mine?.Client,
+        nowPlaying: mine?.NowPlayingItem?.Name ?? null,
+        posS: mine?.PlayState?.PositionTicks ? mine.PlayState.PositionTicks / 10_000_000 : null,
+        paused: mine?.PlayState?.IsPaused ?? null
+    };
+}
+
 // ---------------------------------------------------------------- main
 async function main() {
     if (!await ensureEmulator()) return finish();
@@ -193,61 +263,31 @@ async function main() {
     check(!!url, `WebView reachable (${url || 'no page'})`);
     if (!url) return finish();
 
-    // Login form (fresh web session) - tolerate an already-authenticated app.
-    if (await evaluate(`!!document.querySelector('#txtManualName')`)) {
-        await evaluate(`(${FILL_INPUT})('#txtManualName', 'admin')`);
-        await evaluate(`(${FILL_INPUT})('#txtManualPassword', 'adminadmin')`);
-        await evaluate(`(() => { document.querySelector('#txtManualPassword').press(
-            { key: 'Enter' }); return true; })`).catch(async () => {
-            await evaluate(`([...document.querySelectorAll('button')].find(
-                b => (b.textContent || '').trim() === 'Sign In')?.click(), true)`);
-        });
-        await sleep(10_000);
-    }
-    const signedIn = await evaluate(`!!document.querySelector('button[aria-label="SyncPlay"], [data-syncplay-clock]')`);
-    check(signedIn, 'signed in (app shell ready)');
-
-    // Browse: navigate to the Movies library and open the item page.
-    await evaluate(`location.hash = '#/movies'`);
-    await sleep(6000);
-    const cards = await evaluate(`document.querySelectorAll('.card').length`);
-    check(cards > 0, `movies library rendered (${cards} cards)`);
-
-    // Play longvideo directly from its details page.
-    const played = await evaluate(`(async () => {
-        const card = [...document.querySelectorAll('.card')].find(c => (c.textContent || '').includes('longvideo'));
-        if (!card) return 'no-card';
-        card.click();
-        await new Promise(r => setTimeout(r, 4000));
-        const btn = document.querySelector('.btnPlay');
-        if (!btn) return 'no-play-button';
-        btn.click();
-        return 'clicked';
-    })()`);
-    check(played === 'clicked', `playback initiated (${played})`);
-
-    // Playback must actually start and advance.
-    let v0 = null, v1 = null;
-    for (let i = 0; i < 30; i++) {
-        const s = await videoState();
-        if (s && !s.paused && s.ready >= 3) { v0 = s; break; }
+    // Sign in: force the login route, and if the form appears, fill it.
+    // (The guest shell ALSO shows the SyncPlay button, so the button alone
+    // is not proof of an authenticated session - verify with REST after.)
+    await evaluate(`location.hash = '#/login'`);
+    let loginForm = false;
+    for (let i = 0; i < 15; i++) {
+        loginForm = await evaluate(`!!document.querySelector('#txtManualName')`).catch(() => false);
+        if (loginForm) break;
         await sleep(2000);
     }
-    check(!!v0, 'video element reached playing state');
-    if (v0) {
-        await sleep(8000);
-        v1 = await videoState();
-        check(!!v1 && v1.time > v0.time, `playback advancing (${v0.time.toFixed(1)}s -> ${v1?.time.toFixed(1)}s)`);
+    if (loginForm) {
+        await evaluate(`(${FILL_INPUT})('#txtManualName', 'admin')`);
+        await evaluate(`(${FILL_INPUT})('#txtManualPassword', 'adminadmin')`);
+        await evaluate(`(async () => {
+            const pass = document.querySelector('#txtManualPassword');
+            if (pass && pass.press) { await pass.press('Enter'); return 'pressed'; }
+            const btn = [...document.querySelectorAll('button')].find(b => (b.textContent || '').trim() === 'Sign In');
+            if (btn) { btn.click(); return 'clicked'; }
+            return 'none';
+        })()`);
+        await sleep(12_000);
     }
 
-    // Stop: navigate away; the video element must be gone.
-    await evaluate(`location.hash = '#/home'`);
-    await sleep(5000);
-    const after = await videoState();
-    check(after === null, 'stopped cleanly (no video element after leaving the player)');
-
-    // Session survives the round trip: the server still lists this client.
-    const session = await evaluate(`(async () => {
+    // Authenticated = the stored token is accepted by REST.
+    const authed = await evaluate(`(async () => {
         let token = null;
         for (let i = 0; i < localStorage.length; i++) {
             const v = localStorage.getItem(localStorage.key(i));
@@ -255,13 +295,83 @@ async function main() {
                 try { token = JSON.parse(v).Servers[0].AccessToken; } catch {}
             }
         }
-        if (!token) return null;
+        if (!token) return false;
         const r = await fetch('/Sessions', { headers: { Authorization: 'MediaBrowser Token="' + token + '"' } });
-        const list = await r.json();
-        const mine = list.find(s => s.Client === 'Jellyfin Mobile (Android)' || /Android/i.test(s.Client || ''));
-        return mine ? { id: mine.Id, client: mine.Client, pos: mine.PlayState?.PositionTicks || 0 } : null;
+        return r.status === 200;
+    })()`).catch(() => false);
+    check(authed, 'authenticated (stored token accepted by REST)');
+
+    // Browse: navigate to the Movies library and open the item page.
+    await evaluate(`location.hash = '#/movies'`);
+    let cards = 0;
+    for (let i = 0; i < 15; i++) {
+        cards = await evaluate(`[...document.querySelectorAll('.card')].filter(c => c.offsetParent !== null).length`).catch(() => 0);
+        if (cards > 0) break;
+        await sleep(2000);
+    }
+    check(cards > 0, `movies library rendered (${cards} cards)`);
+
+    // Play longvideo from its details page. Card clicks (synthetic or
+    // cardContent) do not drive the router in the app WebView, so navigate
+    // the route directly after looking the item up over REST.
+    const played = await evaluate(`(async () => {
+        let token = null;
+        for (let i = 0; i < localStorage.length; i++) {
+            const v = localStorage.getItem(localStorage.key(i));
+            if (v && v.includes('AccessToken')) {
+                try { token = JSON.parse(v).Servers[0].AccessToken; } catch {}
+            }
+        }
+        if (!token) return 'no-token';
+        const r = await fetch('/Items?recursive=true&includeItemTypes=Movie&searchTerm=longvideo&limit=1', {
+            headers: { Authorization: 'MediaBrowser Token="' + token + '"' }
+        });
+        const item = (await r.json()).Items[0];
+        if (!item) return 'no-item';
+        return JSON.stringify({ id: item.Id, serverId: item.ServerId });
     })()`);
-    check(!!session, `app session listed server-side (${session?.client || 'none'})`);
+    check(!!played, `item looked up over REST (${played})`);
+    if (!played) return finish();
+    const { id, serverId } = JSON.parse(played);
+    await evaluate(`location.hash = '#/details?id=${id}&serverId=${serverId}'`);
+    let tapped = false;
+    for (let i = 0; i < 15; i++) {
+        await sleep(2000);
+        if (await evaluate(`!!document.querySelector('.btnPlay')`).catch(() => false)) {
+            tapped = await realTap('.btnPlay');
+            break;
+        }
+    }
+    check(tapped, 'playback initiated (real tap on Play)');
+
+    // Playback must actually start and advance (server-side truth - the
+    // app's player surface is native media3, not a WebView video element).
+    let v0 = null;
+    for (let i = 0; i < 20; i++) {
+        const st = await appPlayState().catch(() => null);
+        if (st && st.nowPlaying === 'longvideo' && !st.paused) { v0 = st; break; }
+        await sleep(3000);
+    }
+    check(!!v0, `playback started (app session now playing: ${v0?.nowPlaying ?? 'none'})`);
+    if (v0) {
+        await sleep(8000);
+        const v1 = await appPlayState().catch(() => null);
+        check(v1 && v1.posS > v0.posS, `playback advancing (${v0.posS?.toFixed(1)}s -> ${v1?.posS?.toFixed(1)}s)`);
+    }
+
+    // Stop with the media stop key and verify the server sees it end.
+    adb('shell input keyevent 86'); // KEYCODE_MEDIA_STOP
+    let stopped = false;
+    for (let i = 0; i < 10; i++) {
+        const st = await appPlayState().catch(() => null);
+        if (st && !st.nowPlaying) { stopped = true; break; }
+        await sleep(2000);
+    }
+    check(stopped, 'stopped cleanly (server: no now-playing item after media stop)');
+
+    // The app session itself survives the round trip.
+    const session = await appPlayState().catch(() => null);
+    check(!!session?.id, `app session listed server-side (${session?.client || 'none'})`);
 
     finish();
 }
