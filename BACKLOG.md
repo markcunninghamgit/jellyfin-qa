@@ -28,6 +28,11 @@ tests exist, pass, and are committed.
 
 ## Done
 
+- sessions: remote control protocol spec (remote-control-test.mjs,
+  PASS 17 asserts): capabilities opt-in, Playstate ws delivery,
+  query-param seek position, obey-then-report semantics, REST-only
+  sessions receive nothing.
+
 - library: item details round trip (item-details-test.mjs, PASS 18
   asserts): full item media sources/streams (hevc mov confirmed),
   Similar (paged shape), Ancestors chain, PlaybackInfo.
