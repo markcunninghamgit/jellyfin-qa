@@ -7,9 +7,11 @@ tests exist, pass, and are committed.
 ## Open items (top = next)
 
 1. **tabs campaign with the resume-regressed detector.** IN FLIGHT:
-   TABSDET launched (3 h, gremlin + w1 + wt/3 tabs); triage
-   resume-regressed incidents (expected: zero, post pause-timer fix) when
-   it finishes, then close.
+   TABSDET/TABSDET2 both aborted (TABSDET2 invalidated - server image
+   rebuilt 02:50 UTC from the wrong checkout was missing the fork's
+   GroupInfoDto fields; every membership-lost was an observer misread).
+   Image rebuilt from syncplay-fork + provenance labels added; relaunch
+   as TABSDET3 after the rebuild completes, then triage as planned.
 2. **auto-prune at campaign wind-down.** Wire setup/prune-campaign-runs.sh
    into run-campaign.sh's wind-down (after the summary is written, run the
    prune with the campaign dir itself protected by the active-hours rule).
@@ -19,7 +21,8 @@ tests exist, pass, and are committed.
    (watched-state-test.mjs, 14 asserts). Browser spec WRITTEN and staged
    (watched-badge.spec.js; selector verified against cardBuilder.js) -
    RUN it as soon as TABSDET finishes, then close.
-5. **observer: verify replay-raced-player fix.** Root cause found by
+5. **observer: verify replay-raced-player fix.** (verification moves to
+   TABSDET3 - TABSDET2's data is invalid.) Root cause found by
    correlating TABSDET events: every hidden-card failure follows
    browse-back-replay - the group's auto-opened player covers the cards
    mid-playMovie. Fixed (replay catch paths now treat an appeared video as

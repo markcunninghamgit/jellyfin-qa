@@ -1,0 +1,16 @@
+campaign TABSDET2 summary (ABORTED at ~44/120 min and INVALIDATED - see note)
+events by kind: {'beat': 10, 'action': 313, 'obs': 353, 'incident': 320}
+actors: {'orchestrator': 8, 'g1': 289, 'TABSDET2-w1': 335, 'TABSDET2-wt': 364}
+top acts: {'membership-lost': 317, 'sample': 194, 'sample-tabs': 156, 'burst-pause': 50, 'burst-unpause': 50, 'pause': 38, 'seek': 38, 'unpause': 29, 'ping': 15, 'buffer': 13, 'ready-after-buffer': 12, 'osd-pause': 10}
+
+NOTE - INVALID RUN, DO NOT TRIAGE INCIDENTS FROM IT:
+The server container was accidentally restarted onto the 02:50 UTC
+jellyfin-syncplay:dev image, which was built from an early upstream-contribution
+-stack checkout MISSING the fork's GroupInfoDto fields (IsMember, Members,
+CurrentPositionTicks, PlayingItemName). Every web-observer sample therefore
+read inGroup=false and emitted membership-lost (305 of them); groupPosS/group
+PlayingItem were null, so drift detection was also dead. All membership-lost
+incidents are observer misreads of a field-less server, not real incidents.
+Root cause + fix: image rebuilt from syncplay-fork checkouts with provenance
+labels (org.jellyfin-qa.*) now recorded in image + meta.txt; campaign relaunched
+as TABSDET3 after the rebuild.

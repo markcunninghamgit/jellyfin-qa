@@ -75,6 +75,11 @@ trap cleanup EXIT
 "$DOCKER" inspect --format '{{.Config.Image}}' jellyfin-dev > /dev/null 2>&1 \
     && "$DOCKER" inspect --format '{{.Config.Image}}' jellyfin-dev > "$DIR/server-image.txt" \
     || echo "server-not-running" > "$DIR/server-image.txt"
+# Build provenance (org.jellyfin-qa.* labels from setup/build-server-image.sh):
+# lets a run's meta prove which branches the server+web were built from. A dev
+# image silently rebuilt from the wrong branch once invalidated a whole campaign.
+PROV=$(docker inspect --format '{{index .Config.Labels "org.jellyfin-qa.server"}}|{{index .Config.Labels "org.jellyfin-qa.web"}}' jellyfin-dev 2>/dev/null)
+[ -n "$PROV" ] || PROV="unlabeled-image"
 cat > "$DIR/meta.txt" <<EOF
 campaign=$NAME
 mode=$MODE
@@ -83,6 +88,7 @@ duration_sec=$DURATION
 group=$GROUP
 image_pinned=$IMAGE_TAG
 image_running=$(cat "$DIR/server-image.txt" 2>/dev/null)
+image_provenance=$PROV
 actors=$ACTORS
 web_users=$WEB_USERS tabs_user=$TABS_USER/$TABS_N
 movie=$MOVIE android=$ANDROID
