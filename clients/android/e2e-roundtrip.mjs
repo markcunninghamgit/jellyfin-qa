@@ -383,6 +383,11 @@ function finish() {
         console.log(`ROUNDTRIP FAIL (${failures} failures)`);
         process.exitCode = 1;
     }
+    // The CDP websocket would keep the event loop alive forever - close
+    // it and exit explicitly (a hung node process blocks any wrapper that
+    // waits for us, e.g. the campaign ANDROID_E2E beat).
+    try { ws?.close(); } catch { /* already closed */ }
+    process.exit(process.exitCode || 0);
 }
 
 await main();

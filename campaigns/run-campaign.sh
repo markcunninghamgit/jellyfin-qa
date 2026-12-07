@@ -18,6 +18,9 @@
 #   TABS_N       tabs for that user (default 3)
 #   MOVIE        longvideo | testvideo | human (default longvideo)
 #   ANDROID      1 = include the phone observer (default 0)
+#   ANDROID_E2E  1 = run the android e2e round trip (login->browse->play->
+#                  stop) as a one-shot beat; boots the emulator headless if
+#                  no device. Mutually exclusive with ANDROID=1 (same app).
 #   IMAGE_TAG    server image tag to pin in the campaign meta (default jellyfin-syncplay:dev)
 #
 # Campaign output: campaigns/runs/<name>-<ts>/ inside the repo (gitignored;
@@ -38,6 +41,7 @@ TABS_USER=${TABS_USER-wt}
 TABS_N=${TABS_N:-3}
 MOVIE=${MOVIE:-longvideo}
 ANDROID=${ANDROID:-0}
+ANDROID_E2E=${ANDROID_E2E:-0}
 THROTTLE_USER=${THROTTLE_USER-}
 IMAGE_TAG=${IMAGE_TAG:-jellyfin-syncplay:dev}
 BASE=${BASE:-http://localhost:8096}
@@ -157,7 +161,29 @@ if [ "$ANDROID" = "1" ]; then
     PIDS="$PIDS $!"
 fi
 
-log "launched: personas, web observer$( [ "$ANDROID" = "1" ] && echo ', android observer' )"
+# android e2e round-trip beat — one login->browse->play->stop pass against
+# the emulator app, recorded into events.jsonl (steps as beats/incidents).
+if [ "$ANDROID_E2E" = "1" ] && [ "$ANDROID" != "1" ]; then
+    (
+        source "$REPO/clients/android/env.sh"
+        node "$REPO/clients/android/e2e-roundtrip.mjs" > "$DIR/android-e2e.log" 2>&1
+        rc=$?
+        while IFS= read -r line; do
+            # step results may embed raw JSON (e.g. item ids) - strip the
+            # quotes so the appended line stays valid JSON
+            line="${line//\"/}"
+            case "$line" in
+                "PASS:"*)
+                    echo "{\"ts\":\"$(date -u +%FT%TZ)\",\"campaign\":\"$NAME\",\"actor\":\"android-e2e\",\"persona\":\"android\",\"kind\":\"beat\",\"detail\":{\"act\":\"e2e-step\",\"result\":\"$line\"}}" >> "$DIR/events.jsonl" ;;
+                "FAIL:"*)
+                    echo "{\"ts\":\"$(date -u +%FT%TZ)\",\"campaign\":\"$NAME\",\"actor\":\"android-e2e\",\"persona\":\"android\",\"kind\":\"incident\",\"detail\":{\"act\":\"e2e-step\",\"result\":\"$line\"}}" >> "$DIR/events.jsonl" ;;
+            esac
+        done < "$DIR/android-e2e.log"
+        echo "{\"ts\":\"$(date -u +%FT%TZ)\",\"campaign\":\"$NAME\",\"actor\":\"android-e2e\",\"persona\":\"android\",\"kind\":\"beat\",\"detail\":{\"act\":\"e2e-verdict\",\"exit\":$rc}}" >> "$DIR/events.jsonl"
+    ) &
+fi
+
+log "launched: personas, web observer$( [ "$ANDROID" = "1" ] && echo ', android observer' )$( [ "$ANDROID_E2E" = "1" ] && echo ', android e2e beat' )"
 
 # --- 5. monitor --------------------------------------------------------------
 HEALTH_FAILS=0
@@ -190,7 +216,10 @@ while true; do
     if [ $((ELAPSED % 600)) -lt 61 ]; then
         ALIVE=0
         for pid in $PIDS; do kill -0 "$pid" 2>/dev/null && ALIVE=$((ALIVE + 1)); done
-        INC=$(grep -c '"kind":"incident"' "$DIR/events.jsonl" 2>/dev/null || echo 0)
+        # grep -c prints "0" itself on no match (exiting 1); adding || echo 0 would
+# append a SECOND 0 and embed a newline into the monitor event's JSON.
+INC=$(grep -c '"kind":"incident"' "$DIR/events.jsonl" 2>/dev/null)
+INC=${INC:-0}
         echo "{\"ts\":\"$(date -u +%FT%TZ)\",\"campaign\":\"$NAME\",\"kind\":\"beat\",\"detail\":{\"act\":\"monitor\",\"elapsedSec\":$ELAPSED,\"aliveProcs\":$ALIVE,\"incidents\":$INC}}" >> "$DIR/events.jsonl"
         log "t=${ELAPSED}s alive=$ALIVE incidents=$INC"
     fi
