@@ -25,7 +25,12 @@ The edge has two interchangeable implementations (env knob `EDGE_IMPL`,
 default `caddy`):
 
 - **caddy** - the lightweight fallback. It self-signs its TLS CA
-  (`tls internal`) and serves login.test from a mounted file.
+  (`tls internal`) and serves login.test from a mounted file. It also
+  models Cloudflare Access's cookie flow: a request with a valid
+  service-token pair is answered with `Set-Cookie: CF_Authorization=<jwt>`,
+  and a valid `CF_Authorization` cookie alone is accepted on every route
+  (real Access is cookie-first for browser-like clients - the android app's
+  WebView depends on exactly this bridge; see `android/`).
 - **envoy** - full-fidelity mode. `EDGE_IMPL=envoy` runs the envoy edge
   (`edge-envoy`), whose `stream_idle_timeout` FIRES on hijacked (websocket)
   streams too - so Cloudflare's ~100s idle disconnect on proxied websockets
@@ -93,4 +98,7 @@ fallback and keeps the deterministic forced-drop variant for rows 6-7.
 The app-level halves (the android UI for editing header pairs, the
 interceptors attaching them on every transport in a real app build) live with
 the android tooling; this area pins down the boundary contract they must
-satisfy.
+satisfy. The REAL-app half is now covered too:
+[`android/e2e-double.mjs`](android/) drives the actual debug APK (editor,
+cookie bridge, WebView, native media3 playback) through this double on the
+emulator - see [android/README.md](android/README.md).

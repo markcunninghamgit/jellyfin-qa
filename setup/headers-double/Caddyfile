@@ -31,7 +31,23 @@ https://jellyfin.test {
 		header {$EDGE_HEADER_SECRET:CF-Access-Client-Secret} {$EDGE_SECRET_VALUE:qa-client-secret}
 	}
 
+	# A valid session cookie is the browser path through Access: real Access
+	# accepts EITHER the service-token header pair (non-browser clients) or a
+	# valid CF_Authorization cookie (browser sessions). The app's WebView has
+	# no way to attach custom headers, so without this path it could never
+	# load jellyfin-web through the boundary.
+	@cookied {
+		# no native cookie matcher in caddy: substring-match the Cookie header
+		header Cookie "*CF_Authorization={$COOKIE_VALUE:eyJhbGciOiJub25lIn0.eyJleHAiOjk5OTk5OTk5OTl9.qa-double-signature}*"
+	}
+
 	handle @allowed {
+		# Issue the session cookie like Access does when a service token
+		# authenticates (the token->cookie exchange the android app performs).
+		header Set-Cookie "CF_Authorization={$COOKIE_VALUE:eyJhbGciOiJub25lIn0.eyJleHAiOjk5OTk5OTk5OTl9.qa-double-signature}; Path=/; Secure; SameSite=None"
+		reverse_proxy frps:8100
+	}
+	handle @cookied {
 		reverse_proxy frps:8100
 	}
 	handle {

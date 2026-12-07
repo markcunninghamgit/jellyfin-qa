@@ -31,19 +31,13 @@ tests exist, pass, and are committed.
    syncplay-fork + container swap. By-design remainder: last-write-wins per
    (user,item) and a correct adoption still moving the saved position to the
    group position are legitimate (pinned by features/resume).
-3. **android app vs the headers-double (true client E2E).** Once no other
-   emulator task runs: boot the emulator, install the debug APK, point the
-   app at https://jellyfin.test:8443 (hosts entry + CA trust), configure the
-   CF header pair in the app's header editor, verify login + browse +
-   playback through the boundary; then verify reject modes surface as
-   clean errors. The app-side half the double cannot cover.
-4. **android: Maestro multi-header editor stress + persistence flow.** The
+3. **android: Maestro multi-header editor stress + persistence flow.** The
    custom-headers regression flow covers one entry; the original garble only
    showed with several rows. Add a flow: 4-5 entries via "Add header", every
    name/value bound to its own row, "Connect" stays reachable in the bounded
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI).
-5. **browser spec: issue-3 mid-playback subtitle deletion** (from the
+4. **browser spec: issue-3 mid-playback subtitle deletion** (from the
    subtitle triage). Play testvideo with an uploaded external sub, delete
    from a second session: cues keep rendering, seek survives, re-select hits
    the 404 delivery route with a HANDLED failure, fresh sessions stop
@@ -51,6 +45,34 @@ tests exist, pass, and are committed.
 
 ## Done
 
+- android vs the headers-double (BACKLOG item 3): the TRUE client E2E stands
+  and passes green - features/headers/android/e2e-double.mjs (~7 min, fully
+  re-runnable: emulator prep incl. hosts + CA-into-zygote's-Conscrypt-view,
+  APK install, then all asserts scripted). Full run PASS: connect through
+  the header-enforcing TLS edge via the app's real editor (2-entry CF pair),
+  the WebView served jellyfin-web through the new CF_Authorization cookie
+  bridge (not the login.test rejection page), web login + browse, NATIVE
+  media3 playback of longvideo verified server-side (PositionTicks 1.0s ->
+  30.9s across a 30s window), clean stop, in-session tunnel down surfaces
+  as a network error and recovers when frpc returns, wrong-secret /
+  tunnel-down / reject403 connect attempts all render the clean "Tried N
+  candidates..." error with the app alive and retryable, boundary intact
+  before and after. TWO genuine app bugs found + fixed on the android fork
+  (my-build 93d71b4a): (1) a malformed header name (stray space) crashed
+  the app at connect time - IllegalArgumentException from
+  CustomHeadersInterceptor on the OkHttp dispatcher thread -> FATAL
+  EXCEPTION (logcat captured twice); the editor now trims/drops incomplete
+  entries and the interceptor skips headers okhttp would reject. (2) the
+  CloudflareAccessManager token->cookie exchange required a 2xx response,
+  but Cloudflare Access answers a valid service token with a REDIRECT
+  carrying the CF_Authorization cookie (and jellyfin's own GET / answers
+  302 -> web/), so the exchange could never succeed behind real Access;
+  success is now the cookie, not the status class. The double's caddy edge
+  gained the matching Access fidelity: valid service-token headers are
+  answered with Set-Cookie: CF_Authorization=<jwt> and a valid cookie alone
+  is accepted (the WebView path; double-test.mjs still 37/37). API-35
+  emulator notes in features/headers/android/README.md (zygote mount
+  namespace + SELinux labels on copied certs - the two CA-trust traps).
 - android: Maestro UI suite stands (clients/android/maestro + run-maestro.sh,
   3/3 flows PASS in ~1m15s): connect-flow (address -> WebView login screen),
   custom-headers editor regression guard for the layout fix (add entry,
