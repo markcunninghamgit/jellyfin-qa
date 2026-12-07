@@ -15,18 +15,29 @@ name: headers-double
 # /socket websocket, media streams) exactly like Cloudflare Access: a request
 # without the exact header pair never reaches the origin.
 #
-# Env knobs (see Caddyfile): EDGE_ID_VALUE / EDGE_SECRET_VALUE (the required
-# CF-Access-Client-Id / -Secret pair), OTHER_* for the dummy service,
-# EDGE_IDLE_TIMEOUT (Cloudflare drops idle proxied conns ~100s),
-# REJECT_SNIPPET (reject302 | reject403), EDGE_HEADER_ID / EDGE_HEADER_SECRET
-# (raw-header mode: arbitrary header names instead of the CF pair).
+# EDGE_IMPL (caddy | envoy, default caddy) selects which edge service runs;
+# only one edge at a time publishes 8443 (both are compose-profiled and
+# never start together). The envoy edge is a full behavior replica of the
+# caddy one PLUS stream_idle_timeout, which actually fires on hijacked
+# (websocket) streams - caddy's idle timeout does not, so Cloudflare's ~100s
+# idle disconnect is only modeled with EDGE_IMPL=envoy.
+#
+# Env knobs (see Caddyfile / envoy/envoy-config.sh): EDGE_ID_VALUE /
+# EDGE_SECRET_VALUE (the required CF-Access-Client-Id / -Secret pair),
+# OTHER_* for the dummy service, EDGE_IDLE_TIMEOUT (Cloudflare drops idle
+# proxied conns ~100s; under envoy this applies to websocket streams too),
+# REJECT_SNIPPET (reject302 | reject403 | reject401), EDGE_HEADER_ID /
+# EDGE_HEADER_SECRET (raw-header mode: arbitrary header names instead of
+# the CF pair).
 
 networks:
   edge: {}
   origin: {}
 
 services:
+  # Edge variant 1 (default): lightweight, self-signs its TLS CA.
   edge:
+    profiles: [caddy]
     image: caddy:2-alpine
     ports:
       - "8443:443"
@@ -36,6 +47,29 @@ services:
       - ./mock-login:/srv/login:ro
       - caddy-data:/data
       - caddy-config:/config
+    environment:
+      EDGE_HEADER_ID: ${EDGE_HEADER_ID:-CF-Access-Client-Id}
+      EDGE_HEADER_SECRET: ${EDGE_HEADER_SECRET:-CF-Access-Client-Secret}
+      EDGE_ID_VALUE: ${EDGE_ID_VALUE:-qa-client-id}
+      EDGE_SECRET_VALUE: ${EDGE_SECRET_VALUE:-qa-client-secret}
+      OTHER_ID_VALUE: ${OTHER_ID_VALUE:-other-id}
+      OTHER_SECRET_VALUE: ${OTHER_SECRET_VALUE:-other-secret}
+      EDGE_IDLE_TIMEOUT: ${EDGE_IDLE_TIMEOUT:-100s}
+      REJECT_SNIPPET: ${REJECT_SNIPPET:-reject302}
+
+  # Edge variant 2 (EDGE_IMPL=envoy): same behavior, plus a stream idle
+  # timeout that fires on websocket streams (Cloudflare idle-drop fidelity).
+  # TLS certs come from gen-certs.sh (envoy does not self-sign).
+  edge-envoy:
+    profiles: [envoy]
+    image: envoyproxy/envoy:v1.34.1
+    entrypoint: ["/bin/bash", "/gen/envoy-config.sh"]
+    ports:
+      - "8443:443"
+    networks: [edge]
+    volumes:
+      - ./envoy/envoy-config.sh:/gen/envoy-config.sh:ro
+      - ./certs:/certs:ro
     environment:
       EDGE_HEADER_ID: ${EDGE_HEADER_ID:-CF-Access-Client-Id}
       EDGE_HEADER_SECRET: ${EDGE_HEADER_SECRET:-CF-Access-Client-Secret}

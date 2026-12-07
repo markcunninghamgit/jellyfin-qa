@@ -13,17 +13,39 @@ topology - no Cloudflare account, no internet dependency:
 
 ```
 client (node specs, later the emulator)
-  -> https://jellyfin.test:8443   edge (Caddy): TLS, header enforcement on
-                                  EVERY route, 302->HTML login / 403 rejects
+  -> https://jellyfin.test:8443   edge: Caddy (default) or Envoy - TLS,
+                                  header enforcement on EVERY route,
+                                  302->HTML login / 403 rejects
   -> frps (edge net)  <- outbound tunnel -  frpc (edge+origin nets)
   -> jellyfin (origin net, NO published ports)
   -> dummy (origin net, second app: https://other.test, its own token pair)
 ```
 
+The edge has two interchangeable implementations (env knob `EDGE_IMPL`,
+default `caddy`):
+
+- **caddy** - the lightweight fallback. It self-signs its TLS CA
+  (`tls internal`) and serves login.test from a mounted file.
+- **envoy** - full-fidelity mode. `EDGE_IMPL=envoy` runs the envoy edge
+  (`edge-envoy`), whose `stream_idle_timeout` FIRES on hijacked (websocket)
+  streams too - so Cloudflare's ~100s idle disconnect on proxied websockets
+  is actually modeled (rows 6-7 at their original intent). Envoy does not
+  self-sign: `gen-certs.sh` generates a CA + cert into gitignored `certs/`
+  and writes the CA to `ca/root.crt`, so the spec's `NODE_EXTRA_CA_CERTS`
+  flow is identical for both edges. Envoy routes login.test to the
+  mock-login nginx container.
+
+Only one edge at a time runs/publishes 8443 (compose profiles); `up.sh`
+stops the other one when you switch `EDGE_IMPL`. Both edges expose the same
+env knobs: `EDGE_ID_VALUE`/`EDGE_SECRET_VALUE` (the required service-token
+pair), `OTHER_*` for the dummy app, `EDGE_HEADER_ID`/`EDGE_HEADER_SECRET`
+(raw-header mode), `REJECT_SNIPPET` (`reject302`|`reject403`|`reject401`),
+`EDGE_IDLE_TIMEOUT` (default 100s).
+
 ```bash
-bash setup/headers-double/up.sh        # idempotent: topology + origin provisioning
-                                      # + CA export + /etc/hosts + smoke checks
-bash setup/headers-double/down.sh     # not yet - use: docker compose down
+bash setup/headers-double/up.sh                       # EDGE_IMPL=caddy
+EDGE_IMPL=envoy bash setup/headers-double/up.sh       # envoy edge
+bash setup/headers-double/down.sh                     # not yet - use: docker compose down
 ```
 
 Requirements: `docker compose` (v2), and `setup/media-setup.sh` must have run
@@ -32,10 +54,13 @@ once (the origin is seeded with the shared `longvideo.mp4`).
 ## The spec
 
 ```bash
-node features/headers/api/double-test.mjs
+EDGE_IMPL=caddy node features/headers/api/double-test.mjs    # default
+EDGE_IMPL=envoy  node features/headers/api/double-test.mjs
 ```
 
-One run, ~2 minutes, 37 checks. The spec models the app's contract: every
+One run, ~2 minutes (envoy: ~2.5 min - the idle-drop rows wait through the
+shortened timeout). EDGE_IMPL must match the edge `up.sh` started - the spec
+refuses to run against the other edge. It models the app's contract: every
 transport (REST, auth, images, the `/socket` websocket, media range requests)
 carries the boundary headers; the edge enforces them on every route, so a
 transport that would miss the interceptor fails as a 302/403 instead of the
@@ -50,8 +75,8 @@ Matrix (from the QA design notes, adapted):
 |------|----------|
 | 1-3  | no headers / wrong values / wrong names -> 302 to the HTML login page (or 403 in generic-proxy mode); never parsed as an API response |
 | 4-5  | correct headers: login, browse, and headers verified on every transport incl. the websocket upgrade and media ranges |
-| 6-7  | long-lived ws with keepalives; boundary-killed connection drops and the reconnect contract holds |
-| 8    | tunnel down -> 502 (never a silent success); tunnel up -> recovery |
+| 6-7  | EDGE_IMPL=envoy: a REAL idle drop - with EDGE_IDLE_TIMEOUT=15s an idle ws is dropped by the edge within ~2x the timeout, keepalive traffic every 5s survives well past it (Cloudflare's ~100s idle disconnect, compressed). EDGE_IMPL=caddy: keepalive health + a deterministic forced drop (its idle timeout never fires on hijacked streams), and the reconnect contract |
+| 8    | tunnel down -> 502 (caddy) / 503 (envoy), never a silent success; tunnel up -> recovery |
 | 9    | streaming/range + seek through the double, with throughput and latency measurements |
 | 10   | token scoping: jellyfin's pair is useless against other.test and vice versa |
 | 11-12 | two independent auth layers: jellyfin 401 with valid boundary; edge 302 with valid jellyfin creds |
@@ -59,10 +84,11 @@ Matrix (from the QA design notes, adapted):
 | 14   | persistence across origin/edge restarts |
 | 15   | TLS canary: untrusted CA is a distinct failure |
 
-Known modeling gap: Caddy's idle timeout does not fire on hijacked (websocket)
-streams, so Cloudflare's ~100s idle disconnect cannot be reproduced with this
-edge (rows 6-7 use a deterministic forced drop instead). Full idle-drop
-semantics need the Envoy edge - see BACKLOG.md.
+The idle-drop modeling gap is CLOSED under envoy: envoy's
+`stream_idle_timeout` on the HTTP connection manager applies to upgraded
+streams (verified: an idle ws is dropped ~1s after a 15s timeout, while a ws
+with keepalives survives indefinitely). Caddy remains the lightweight
+fallback and keeps the deterministic forced-drop variant for rows 6-7.
 
 The app-level halves (the android UI for editing header pairs, the
 interceptors attaching them on every transport in a real app build) live with

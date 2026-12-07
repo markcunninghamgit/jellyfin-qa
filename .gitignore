@@ -23,3 +23,4 @@ campaigns/runs/
 tmp/
 setup/headers-double/bin/
 setup/headers-double/ca/
+setup/headers-double/certs/
