@@ -22,9 +22,10 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import {
     BASE, login, joinGroup, playMovie, banner, bannerText, waitingStrip,
-    osdTogglePause, simulateStall, videoPosition, isPlaying, collectSyncPlayLogs, throttle,
+    osdTogglePause, simulateStall, videoPosition, isPlaying, collectSyncPlayLogs,
     otherTabBanner
 } from '../browser/helpers.mjs';
+import { startRateLimitProxy } from '../../../lib/rate-limit-proxy.mjs';
 
 function arg(flag, def) {
     const i = process.argv.indexOf(flag);
@@ -44,10 +45,16 @@ const MOVIE = arg('--movie', 'longvideo');
 // random so gremlins keep switching the group's media (stresses the banner).
 const MOVIES = MOVIE.split(',').map(m => m.trim()).filter(Boolean);
 const pickMovie = () => MOVIES[Math.floor(Math.random() * MOVIES.length)];
-// --throttle-user <name>: that observer's client is bandwidth-starved
-// (~600 KB/s) so it stalls for real - the slow-friend scenario. Direct-play
-// longvideo needs ~1.2 MB/s, so the player keeps falling behind.
+// --throttle-user <name>: that observer's ENTIRE client (UI, API, video
+// data) runs through lib/rate-limit-proxy.mjs - real TCP-level bandwidth
+// starvation. CDP throttling cannot do this (it does not apply to media
+// range requests). The proxy starts unthrottled (login/join at full
+// speed), drops to --throttle-rate after everyone is playing, and every
+// --throttle-cycle seconds briefly reopens the pipe (recovery windows,
+// waiting-strip cycles for the other members to observe).
 const THROTTLE_USER = arg('--throttle-user', null);
+const THROTTLE_RATE = parseInt(arg('--throttle-rate', String(50 * 1024)), 10);
+const THROTTLE_CYCLE = parseInt(arg('--throttle-cycle', '240'), 10); // seconds slow between 30s recovery windows
 
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
@@ -166,8 +173,8 @@ async function savedResume(page, itemId) {
 // Authenticated if a token is in localStorage. The guest shell also shows the
 // SyncPlay toolbar button for a couple of seconds before redirecting to
 // /login, so the button alone is NOT proof of an authenticated session.
-async function ensureLoggedIn(page, username, password) {
-    await page.goto(BASE);
+async function ensureLoggedIn(page, username, password, base = BASE) {
+    await page.goto(base);
     const hasCreds = await page.evaluate(() =>
         [...Array(localStorage.length).keys()].some(i =>
             localStorage.getItem(localStorage.key(i))?.includes('AccessToken')));
@@ -207,8 +214,8 @@ async function hasVideo(page) {
 // Tolerates: an already-authenticated context (recovery reuses it), an
 // already-member session (restore), joining a group whose playback already
 // auto-started (skip playMovie), and details pages slow under load (retries).
-async function bringIntoGroup(page, username, password) {
-    await ensureLoggedIn(page, username, password);
+async function bringIntoGroup(page, username, password, base = BASE) {
+    await ensureLoggedIn(page, username, password, base);
     try {
         await banner(page).filter({ hasText: GROUP }).waitFor({ timeout: 5_000 });
     } catch {
@@ -226,7 +233,7 @@ async function bringIntoGroup(page, username, password) {
     for (let attempt = 0; attempt < 4; attempt++) {
         if (await hasVideo(page)) return; // join already started playback for us
         try {
-            await playMovie(page, pickMovie(), "group");
+            await playMovie(page, pickMovie(), "group", base);
             await page.waitForTimeout(S(3));
             return;
         } catch (e) {
@@ -239,7 +246,7 @@ async function bringIntoGroup(page, username, password) {
             // gone) hides every route behind it; only a reload clears it.
             await page.reload();
             await page.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
-            await page.goto(`${BASE}/web/#/home`);
+            await page.goto(`${base}/web/#/home`);
         }
     }
     throw lastErr;
@@ -247,11 +254,12 @@ async function bringIntoGroup(page, username, password) {
 
 // ---------------------------------------------------------------- observer
 class WebObserver {
-    constructor(browser, actor, password, isTabs = false) {
+    constructor(browser, actor, password, isTabs = false, base = BASE) {
         this.browser = browser;
         this.actor = actor;
         this.password = password;
         this.isTabs = isTabs;
+        this.base = base; // may be a rate-limit proxy URL (slow friend)
         this.pages = [];
         this.samplesSinceVideo = 0;
         this.needsReplay = false;
@@ -334,9 +342,9 @@ class WebObserver {
     // localStorage, so they land in the same session (the many-tabs case).
     async enter(page, first) {
         if (first) {
-            await bringIntoGroup(page, this.actor, this.password);
+            await bringIntoGroup(page, this.actor, this.password, this.base);
         } else {
-            await page.goto(BASE);
+            await page.goto(this.base);
             await page.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
         }
     }
@@ -564,11 +572,11 @@ class WebObserver {
                 // browse away from the player, come back later (real
                 // "close the player while in a group" behavior)
                 event('action', this.actor, { act: 'browse-away' });
-                await page.goto(`${BASE}/web/#/home`);
+                await page.goto(`${this.base}/web/#/home`);
                 await page.waitForTimeout(S(rand(30, 90)));
                 event('action', this.actor, { act: 'browse-back-replay' });
                 if (await hasVideo(page)) return; // group playback auto-resumed
-                await playMovie(page, pickMovie(), "group");
+                await playMovie(page, pickMovie(), "group", this.base);
             } else if (this.isTabs && roll < 0.90) {
                 // tab churn: close a secondary tab, or sometimes the LEADER
                 // tab (exercises the Web Lock handover to a waiting tab)
@@ -577,7 +585,7 @@ class WebObserver {
                 event('action', this.actor, { act: 'tab-close', tab: victim, leader: leaderVictim });
                 await this.pages[victim].close();
                 const fresh = await this.newPage();
-                await fresh.goto(BASE);
+                await fresh.goto(this.base);
                 await fresh.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
                 this.pages[victim] = fresh;
                 event('action', this.actor, { act: 'tab-open', tab: victim });
@@ -602,7 +610,7 @@ class WebObserver {
                     if (leader && await hasVideo(leader)) return;
                     if (leader) {
                         await dismissDialogs(leader);
-                        await playMovie(leader, pickMovie(), 'group').catch(async (e) => {
+                        await playMovie(leader, pickMovie(), 'group', this.base).catch(async (e) => {
                             event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
                         });
                         return;
@@ -613,7 +621,7 @@ class WebObserver {
                 if (await hasVideo(this.pages[0])) return;
                 // page alive but no player: replay (browse-away case, queue reset)
                 await dismissDialogs(this.pages[0]);
-                await playMovie(this.pages[0], pickMovie(), 'group').catch(async (e) => {
+                await playMovie(this.pages[0], pickMovie(), 'group', this.base).catch(async (e) => {
                     event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
                 });
                 return;
@@ -622,12 +630,12 @@ class WebObserver {
             for (const p of this.pages) { if (!p.isClosed()) await p.close().catch(() => {}); }
             this.pages = [];
             const page = await this.newPage();
-            await bringIntoGroup(page, this.actor, this.password);
+            await bringIntoGroup(page, this.actor, this.password, this.base);
             this.pages.push(page);
             if (this.isTabs) {
                 for (let i = 1; i < TABS_N; i++) {
                     const p = await this.newPage();
-                    await p.goto(BASE);
+                    await p.goto(this.base);
                     await p.getByRole('button', { name: 'SyncPlay' }).waitFor({ timeout: 30_000 });
                     this.pages.push(p);
                 }
@@ -667,15 +675,23 @@ async function main() {
         durationSec: DURATION / 1000
     });
 
+    // The slow friend runs its WHOLE client through the rate-limit proxy
+    // (TCP-paced; CDP throttling does not reach media range requests).
+    // Unthrottled while joining; the slow/recovery cycle starts below.
+    let slowProxy = null;
+    let slowUser = null;
+    if (THROTTLE_USER && USERS.includes(THROTTLE_USER)) {
+        slowProxy = await startRateLimitProxy({ upstream: BASE, bytesPerSec: Infinity });
+        slowUser = THROTTLE_USER;
+        event('beat', 'orchestrator', { act: 'slow-proxy-up', url: slowProxy.baseUrl, rate: THROTTLE_RATE });
+    }
+
     const observers = [];
     for (const u of USERS) {
         const username = creds[`${CAMPAIGN}-${u}`] ? `${CAMPAIGN}-${u}` : u;
-        const obs = new WebObserver(browser, username, creds[`${CAMPAIGN}-${u}`] || creds[username] || 'chaospass');
+        const base = (u === slowUser && slowProxy) ? slowProxy.baseUrl : BASE;
+        const obs = new WebObserver(browser, username, creds[`${CAMPAIGN}-${u}`] || creds[username] || 'chaospass', false, base);
         await obs.start().catch(e => event('incident', username, { act: 'start-failed', error: String(e?.message || e).slice(0, 200) }));
-        if (THROTTLE_USER === u && obs.pages[0]) {
-            await throttle(obs.pages[0], 600_000);
-            event('action', username, { act: 'throttled-600KBps' });
-        }
         observers.push(obs);
     }
     if (TABS_USER) {
@@ -685,7 +701,27 @@ async function main() {
         observers.push(obs);
     }
 
+    // Slow/recovery cycle: starve the slow friend's data path, then briefly
+    // reopen it - each cycle should show up as a waiting-strip episode for
+    // the other members, then a recovery.
+    let slowCycleTimer = null;
+    if (slowProxy) {
+        const slowUsername = creds[`${CAMPAIGN}-${slowUser}`] ? `${CAMPAIGN}-${slowUser}` : slowUser;
+        slowProxy.setRate(THROTTLE_RATE);
+        event('action', slowUsername, { act: 'throttled', rateBps: THROTTLE_RATE });
+        slowCycleTimer = setInterval(async () => {
+            slowProxy.setRate(Infinity);
+            event('action', slowUsername, { act: 'throttle-recovery-window' });
+            setTimeout(() => {
+                slowProxy.setRate(THROTTLE_RATE);
+                event('action', slowUsername, { act: 'throttled', rateBps: THROTTLE_RATE });
+            }, 30_000);
+        }, THROTTLE_CYCLE * 1000);
+    }
+
     await Promise.all(observers.map(o => o.run()));
+    if (slowCycleTimer) clearInterval(slowCycleTimer);
+    if (slowProxy) await slowProxy.close().catch(() => {});
     await browser.close();
     event('beat', 'orchestrator', { act: 'observer-campaign-end' });
     console.log('web observer done');
