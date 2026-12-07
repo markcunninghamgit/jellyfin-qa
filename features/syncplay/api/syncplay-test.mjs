@@ -30,6 +30,11 @@ async function phase21() {
     assert(createRes.status === 200, `create group returns 200 (got ${createRes.status})`);
     const groupId = createRes.data.GroupId;
     assert(createRes.data.GroupName === 'Movie Night', `group name echoed: ${createRes.data.GroupName}`);
+    // The creating session IS a member: New must say so (fork fix 202e1cfd3a;
+    // previously IsMember/IsSelf defaulted to false in the New response).
+    assert(createRes.data.IsMember === true, `New response IsMember=true (got ${createRes.data.IsMember})`);
+    const newSelf = (createRes.data.Members || []).find(m => m.IsSelf);
+    assert(!!newSelf && newSelf.UserName === 'admin', 'New response marks the creator IsSelf');
     log(`group id: ${groupId}`);
 
     // Own listing flags membership (IsMember is the Phase 2.1 server change).
