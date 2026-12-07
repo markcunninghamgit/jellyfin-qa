@@ -6,27 +6,28 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **campaign observer: real slow-friend via the rate-limit proxy.** The
-   observer's --throttle-user uses CDP throttling, which does NOT apply to
-   media range requests - the slow friend was never bandwidth-starved on the
-   data path. Route the throttled observer through lib/rate-limit-proxy.mjs
-   (login/browse at full speed, setRate mid-campaign, exactly like the NET
-   stutter variant).
-2. **idle-sweep timing spec.** P3 removes group members whose session lost
-   its connection silently (grace ~180 s). No spec pins the timing: create a
-   group, kill a member's socket without close frames (socat or raw socket
-   drop), assert membership survives past ~60 s but is swept after the grace
-   window (env-tunable grace must be respected).
-3. **resume on the transcode path.** All resume specs use direct-play
+1. **resume on the transcode path.** All resume specs use direct-play
    longvideo. Add a variant against TheHumanEquationFinal (HEVC -> transcode
    for the web client): position reports during transcoded playback, resume
    after mid-transcode quit, and the transcode session teardown on stop.
-4. **android e2e as a campaign beat.** clients/android/e2e-roundtrip.mjs is
+2. **android e2e as a campaign beat.** clients/android/e2e-roundtrip.mjs is
    green standalone; wire it as an optional beat in campaigns (e.g.
    ANDROID_E2E=1 runs the round trip alongside a campaign and records the
    PASS/FAIL into events.jsonl).
 
 ## Done
+
+- campaign observer: real slow-friend via lib/rate-limit-proxy.mjs
+  (1d5caa): --throttle-user's whole client routes through the proxy
+  (CDP throttling never reached media range requests); unthrottled
+  join, then 50 KB/s with 30 s recovery windows every cycle. Verified
+  with the SLOWPROXY campaign: group waits while starved, resumes in
+  the recovery window (drift 0.09s).
+
+- syncplay: idle-sweep timing spec (features/syncplay/api/
+  idle-sweep-test.mjs, PASS): REST-only member still present before
+  grace, swept ~250s after join, group intact. (Also documented:
+  Participants = user names, Members[].SessionId = session ids.)
 
 - campaign observer: position-drift sampling (browser-observer.mjs):
   savedPosS in every obs sample + 'resume-regressed' incident on a
