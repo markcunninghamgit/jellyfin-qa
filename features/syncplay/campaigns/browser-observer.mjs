@@ -587,7 +587,20 @@ class WebObserver {
                 await page.waitForTimeout(S(rand(30, 90)));
                 event('action', this.actor, { act: 'browse-back-replay' });
                 if (await hasVideo(page)) return; // group playback auto-resumed
-                await playMovie(page, pickMovie(), "group", this.base);
+                try {
+                    await playMovie(page, pickMovie(), "group", this.base);
+                } catch (e) {
+                    // TABSDET lesson: joining a playing group auto-opens the
+                    // full-screen player DURING playMovie's card wait - the
+                    // cards exist but are hidden behind the player, which
+                    // looks exactly like a broken interact. A video element
+                    // appearing means it actually worked.
+                    if (await hasVideo(page)) {
+                        event('beat', this.actor, { act: 'replay-raced-player' });
+                        return;
+                    }
+                    throw e;
+                }
             } else if (this.isTabs && roll < 0.90) {
                 // tab churn: close a secondary tab, or sometimes the LEADER
                 // tab (exercises the Web Lock handover to a waiting tab)
@@ -622,6 +635,10 @@ class WebObserver {
                     if (leader) {
                         await dismissDialogs(leader);
                         await playMovie(leader, pickMovie(), 'group', this.base).catch(async (e) => {
+                            if (await hasVideo(leader)) {
+                                event('beat', this.actor, { act: 'replay-raced-player' });
+                                return;
+                            }
                             event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
                         });
                         return;
@@ -633,6 +650,10 @@ class WebObserver {
                 // page alive but no player: replay (browse-away case, queue reset)
                 await dismissDialogs(this.pages[0]);
                 await playMovie(this.pages[0], pickMovie(), 'group', this.base).catch(async (e) => {
+                    if (await hasVideo(this.pages[0])) {
+                        event('beat', this.actor, { act: 'replay-raced-player' });
+                        return;
+                    }
                     event('incident', this.actor, { act: 'replay-failed', error: String(e?.message || e).slice(0, 150) });
                 });
                 return;
