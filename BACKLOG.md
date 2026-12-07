@@ -19,10 +19,6 @@ tests exist, pass, and are committed.
    (watched-state-test.mjs, 14 asserts). Browser spec WRITTEN and staged
    (watched-badge.spec.js; selector verified against cardBuilder.js) -
    RUN it as soon as TABSDET finishes, then close.
-4. **library area: item details round trip (REST).** The details page's
-   data: GET /Users/{id}/Items/{id} full item (RunTimeTicks, MediaSources
-   with streams), /Similar items, /Ancestors - the shapes the details view
-   and "more like this" rail consume. Runnable anytime.
 5. **observer: verify replay-raced-player fix.** Root cause found by
    correlating TABSDET events: every hidden-card failure follows
    browse-back-replay - the group's auto-opened player covers the cards
@@ -31,6 +27,14 @@ tests exist, pass, and are committed.
    interact/replay failures drop.
 
 ## Done
+
+- library: item details round trip (item-details-test.mjs, PASS 18
+  asserts): full item media sources/streams (hevc mov confirmed),
+  Similar (paged shape), Ancestors chain, PlaybackInfo.
+
+- library: items query surface (items-query-test.mjs, PASS 23
+  asserts): type filters, case-insensitive search, SortName both
+  ways, gapless paging, fields projection.
 
 - sessions: rapid-churn consistency probe (churn-test.mjs, PASS):
   24 auth/rotate/interleave cycles, one session per device at a
