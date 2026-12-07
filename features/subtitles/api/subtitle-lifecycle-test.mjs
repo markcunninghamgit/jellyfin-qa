@@ -1,25 +1,34 @@
 // Subtitle lifecycle at the API level on the item 'testvideo' ONLY:
 // upload -> list -> stream delivery -> delete, with a websocket session open
 // the whole time recording every server push. This documents the contract
-// the browser specs will assert against, and is the hard evidence for the
-// "no progress/status UI + list never refreshes" triage:
+// the browser specs will assert against.
 //
-//   1. the server sends NO subtitle-specific websocket message at any point
-//      (upload, stream fetch, delete); the only generic push that can ever
-//      name the item is LibraryChanged, which is batched on a 30-minute
-//      window (LibraryUpdateDuration) and so never timely,
-//   2. there is no download queue on the server at all - POST upload/delete
-//      are synchronous; the only async part is the metadata refresh that
-//      makes the new subtitle stream appear in MediaStreams,
-//   3. the delivery route /Videos/{id}/{msid}/Subtitles/{index}/Stream.srt
+// *** RED UNTIL REBUILD *** This spec now asserts the FIXED server contract
+// (jellyfin-contrib syncplay-fork, server subtitle fixes): the currently
+// RUNNING container still predates the fix, so every assertion marked
+// [RED-until-rebuild] below FAILS against it while the pre-existing
+// assertions keep passing. The [RED-until-rebuild] assertions flip green at
+// the next image rebuild + container swap. Do not "fix" this spec to match
+// the old image.
+//
+// The fixed contract (post-rebuild expectations):
+//
+//   1. the server broadcasts a SubtitleChanged websocket message whenever an
+//      item's subtitles change - remote download COMPLETED, subtitle
+//      uploaded, subtitle deleted (SessionMessageType.SubtitleChanged,
+//      payload { ItemId } naming the changed item). A FAILED download
+//      broadcasts nothing (nothing changed),
+//   2. a failed remote download now surfaces a real error status instead
+//      of a false 204 "success" (the old server caught every exception and
+//      still returned 204 NoContent),
+//   3. re-fetching the delivery stream of a DELETED subtitle returns 404
+//      (the old server threw an unhandled InvalidOperationException -> 500),
+//   4. the delivery route /Videos/{id}/{msid}/Subtitles/{index}/Stream.srt
 //      is UNAUTHENTICATED (SubtitleController.cs has no [Authorize] on it),
-//   4. after deletion the delivery route returns 500 (an unhandled
-//      InvalidOperationException, not a 404) - a client that already
-//      fetched the text keeps its copy, any re-fetch breaks,
 //   5. re-uploading the same language does NOT overwrite: the server saves
 //      a counter-suffixed second file (testvideo.en.srt -> testvideo.en.0.srt),
-//      producing TWO streams both titled "English - SUBRIP - External" -
-//      the duplicate "English - SUBRIP" menu entries users report.
+//      producing TWO streams both titled "English - SUBRIP - External" - the
+//      duplicate "English - SUBRIP" menu entries users report.
 //
 // Constraint: the Movies library mounts read-only in this container, so the
 // spec flips SaveSubtitlesWithMedia off for the run (saves then go to the
@@ -38,6 +47,11 @@ import {
 
 const DEVICE = 'subtitle-lifecycle-test';
 const SRT = '1\r\n00:00:01,000 --> 00:00:03,000\r\nQA lifecycle subtitle one\r\n';
+// An id no subtitle provider can ever resolve (no provider plugins are
+// installed on this server at all): GetProvider throws on it.
+const BAD_SUBTITLE_ID = '00000000000000000000000000000000_no-such-subtitle';
+
+const normId = (v) => String(v || '').replace(/-/g, '').toLowerCase();
 
 const auth = await api('/Users/AuthenticateByName', {
     method: 'POST', deviceId: DEVICE,
@@ -58,20 +72,34 @@ const { ws, messages } = await openSubtitleSocket(token, DEVICE);
 await sleep(500);
 const mark = () => messages.length;
 
-// Helper: summarize what arrived in a window and assert the subtitle-push
-// contract. A LibraryChanged naming OUR item inside the window would falsify
-// the "no timely push" verdict; anything else is recorded for the run log.
-function inventoryWindow(label, from) {
+// Helper: log what arrived in a window and assert the generic-push part of
+// the contract. A LibraryChanged naming OUR item inside a window would
+// falsify the "no timely generic push" verdict; anything else is recorded
+// for the run log.
+function windowLog(label, from) {
     const window = messages.slice(from);
     const types = [...new Set(window.map(m => m.type))];
     log(`${label}: websocket window saw ${window.length} message(s), types: [${types.join(', ') || 'none'}]`);
     const libraryChanged = window.filter(m => m.type === 'LibraryChanged');
     const namesItem = libraryChanged.filter(m => JSON.stringify(m.data || {}).includes(ID));
     assert(namesItem.length === 0,
-        `${label}: no LibraryChanged push names the subtitle-modified item inside the window`);
-    assert(!types.some(t => t.toLowerCase().includes('subtitle')),
-        `${label}: no subtitle-specific websocket message type exists (SessionMessageType enum has none)`);
+        `${label}: no LibraryChanged push names the subtitle-modified item inside the window (LibraryChanged stays batched on LibraryUpdateDuration - SubtitleChanged is the timely push)`);
     return window;
+}
+
+// Helper: assert the SubtitleChanged push contract for a window. Post-fix
+// the server must broadcast one message per completed subtitle change
+// (upload/download-completed/delete), each naming the changed item.
+function expectSubtitleChanged(label, from, minCount = 1) {
+    const window = messages.slice(from);
+    const sc = window.filter(m => m.type === 'SubtitleChanged');
+    log(`${label}: ${sc.length} SubtitleChanged message(s) in window (payloads: ${sc.map(m => JSON.stringify(m.data)).join(' | ') || 'none'})`);
+    assert(sc.length >= minCount,
+        `${label}: [RED-until-rebuild] subtitle change broadcast a SubtitleChanged websocket message (got ${sc.length}) - upload/download/delete now push to sessions`);
+    const wrongItem = sc.filter(m => normId(m.data?.ItemId) !== normId(ID));
+    assert(wrongItem.length === 0,
+        `${label}: every SubtitleChanged payload names testvideo (bad payloads: ${wrongItem.map(m => JSON.stringify(m.data)).join(' | ') || 'none'})`);
+    return sc.length;
 }
 
 // ---------------------------------------------------------------- cleanup
@@ -113,7 +141,22 @@ try {
         `server-computed track title is "English - SUBRIP - External" (got "${sub.DisplayTitle}") - the title users see in subtitle menus`);
     const IDX = sub.Index;
     await sleep(1500); // let any post-refresh push land before closing the window
-    inventoryWindow('upload window', w);
+    expectSubtitleChanged('upload window', w);
+    windowLog('upload window', w);
+
+    // -------------------------------------- remote download failure contract
+    // A download of a subtitle id no provider can resolve. The old server
+    // caught every exception and still answered 204 NoContent - the client
+    // toasted "Download queued." while nothing was saved. Post-fix the
+    // failure surfaces as a real error status; and because nothing changed,
+    // no SubtitleChanged may be broadcast for it.
+    w = mark();
+    const badDl = await api(`/Items/${ID}/RemoteSearch/Subtitles/${encodeURIComponent(BAD_SUBTITLE_ID)}`, { method: 'POST', ...H });
+    assert(badDl.status >= 400,
+        `[RED-until-rebuild] remote download with an invalid subtitle id returns an ERROR status, not a false 204 (got ${badDl.status}) - the old server swallows the provider failure`);
+    assert(messages.slice(w).every(m => m.type !== 'SubtitleChanged'),
+        'failed download window: a FAILED download broadcasts no SubtitleChanged (nothing changed)');
+    windowLog('download-failure window', w);
 
     // ------------------------------------------- stream delivery (the player's route)
     w = mark();
@@ -132,7 +175,7 @@ try {
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(vtt.status === 200 && (await vtt.text()).startsWith('WEBVTT'),
         `Stream.vtt re-encodes SRT to WebVTT for the html player (got ${vtt.status})`);
-    inventoryWindow('stream-fetch window', w);
+    windowLog('stream-fetch window', w);
 
     // --------------------------------- duplicate upload = duplicate menu entries
     w = mark();
@@ -149,13 +192,19 @@ try {
         `re-downloading the same subtitle does NOT overwrite: two streams now exist (got ${both.length}) - two "English - SUBRIP" menu entries`);
     assert(both.every(s => (s.DisplayTitle || '').includes('English - SUBRIP - External')),
         `both duplicate streams surface as "English - SUBRIP" tracks (titles: ${both.map(s => s.DisplayTitle).join(' | ')}) - the counter file only adds a numeric prefix`);
+    await sleep(1500);
+    expectSubtitleChanged('duplicate-upload window', w);
+    windowLog('duplicate-upload window', w);
+
     // Delete one duplicate (fresh index: indexes renumber across deletes).
+    w = mark();
     const dupDel = await api(`/Videos/${ID}/Subtitles/${both[0].Index}`, { method: 'DELETE', ...H });
     assert(dupDel.status === 204, 'duplicate stream deleted');
     const backToOne = await pollStreams(H, userId, ID, list => list.length === 1, 20000);
     assert(backToOne.length === 1, `back to one subtitle stream (got ${backToOne.length})`);
     await sleep(1500);
-    inventoryWindow('duplicate-upload window', w);
+    expectSubtitleChanged('duplicate-delete window', w);
+    windowLog('duplicate-delete window', w);
 
     // Re-lookup the survivor: its Index may have renumbered.
     const survivor = backToOne[0];
@@ -180,23 +229,27 @@ try {
     assert(text.includes('QA lifecycle subtitle one'),
         'the client copy fetched before deletion is still intact (in-use subtitle keeps rendering)');
 
-    // ...but any re-fetch of the deleted stream hits an unhandled error.
+    // ...and a re-fetch of the deleted stream now has a clean 404 error path.
     const refetch = await fetch(`http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${CURIDX}/Stream.srt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
-    assert(refetch.status === 500,
-        `re-fetching a DELETED subtitle returns 500 InvalidOperationException, not 404 (got ${refetch.status}) - seek/track re-select after delete has no clean error path`);
+    assert(refetch.status === 404,
+        `[RED-until-rebuild] re-fetching a DELETED subtitle returns 404, not 500 (got ${refetch.status}) - seek/track re-select after delete now has a graceful path`);
     const delAgain = await api(`/Videos/${ID}/Subtitles/${CURIDX}`, { method: 'DELETE', ...H });
     assert([400, 500].includes(delAgain.status),
         `deleting an already-deleted subtitle index is an unhandled ${delAgain.status}, not 404 (documented for the browser specs)`);
     await sleep(1500);
-    inventoryWindow('delete window', w);
+    expectSubtitleChanged('delete window', w);
+    windowLog('delete window', w);
 
     // ------------------------------------------------------ full inventory
     const allTypes = [...new Set(messages.map(m => m.type))];
     log(`full-run websocket inventory: [${allTypes.join(', ') || 'none'}]`);
-    log('EVIDENCE (issue 1): no subtitle-specific server push exists at any point; '
-        + 'LibraryChanged is the only message that can name the item and it is '
-        + 'batched on LibraryUpdateDuration (default 30 min) - never timely.');
+    const totalSc = messages.filter(m => m.type === 'SubtitleChanged');
+    assert(totalSc.length >= 4 && totalSc.every(m => normId(m.data?.ItemId) === normId(ID)),
+        `[RED-until-rebuild] the run's subtitle changes (2 uploads, 2 deletes) each broadcast a SubtitleChanged naming testvideo (got ${totalSc.length})`);
+    log('CONTRACT (post-fix): subtitle upload/download/delete push SubtitleChanged { ItemId } to sessions; '
+        + 'failed downloads surface an error status; the deleted-stream delivery route 404s. '
+        + 'Until the image is rebuilt + the container swapped, the [RED-until-rebuild] assertions above fail against the old image.');
 } finally {
     // restore no matter what failed above
     if (saveFlag) {

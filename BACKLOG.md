@@ -83,6 +83,14 @@ tests exist, pass, and are committed.
   403s gated on EnableSubtitleManagement, delete admin-only, failed
   downloads still 204). Verdicts + file/line evidence in
   features/subtitles/FINDINGS.md; browser specs queued as open item 1.
+- subtitles: server lifecycle fixes (jellyfin-contrib syncplay-fork):
+  SubtitleChanged session broadcast on upload/download-completed/delete
+  (payload { ItemId }), failed remote downloads now return an error status
+  instead of a false 204, deleted-stream delivery re-fetch 404s.
+  subtitle-lifecycle-test.mjs updated to the fixed contract — its
+  [RED-until-rebuild] assertions fail against the currently running old
+  image and flip green at the next image rebuild + container swap (all
+  pre-existing assertions still pass against it).
 
 - server: /SyncPlay/New IsMember quirk FIXED (202e1cfd3a on jellyfin-contrib
   syncplay-fork, cherry-picked to the group-info stack branches): NewGroup
