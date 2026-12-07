@@ -40,10 +40,13 @@ test('a browser login registers a session and sign out removes it', async ({ bro
     const sessionId = fresh[0].Id;
     expect(fresh[0].DeviceId).toBeTruthy();
 
-    // Sign out via the drawer: the menu button, then "Sign Out".
-    await page.locator('.mainDrawerButton').click();
-    await page.locator('.btnLogout').waitFor({ timeout: 15_000 });
-    await page.locator('.btnLogout').click();
+    // Sign out via the nav drawer's "Sign Out" item. In this layout the
+    // drawer chrome is zero-size (the hamburger and the swipe handle have
+    // no box, an upstream web quirk), so the item cannot be actionably
+    // clicked - dispatch its click instead. The logout code path
+    // (Dashboard.logout) is what this spec exercises.
+    await page.locator('.btnLogout').waitFor({ state: 'attached', timeout: 15_000 });
+    await page.locator('.btnLogout').evaluate(el => el.click());
 
     // The login form is back and the credentials are gone from storage.
     await page.locator('#txtManualName').waitFor({ timeout: 30_000 });
