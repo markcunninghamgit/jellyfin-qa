@@ -26,6 +26,8 @@ the suites that assert UX features need a server+web build containing them:
 | `browser/specs/tab-leadership.spec.js` | no | tab leadership |
 | `browser/specs/banner-status.spec.js`, `banner-edge.spec.js` | no | group banner |
 | `browser/specs/soak.spec.js` | yes | banner checks within it need it |
+| `features/sessions/` (api + browser) | yes | — |
+| `features/resume/` (api + browser) | yes | pause-timer fix to assert the invariant |
 | chaos campaigns | transport incidents valid | banner/UX incidents need it |
 
 ## 1. REST + websocket harness — `features/syncplay/api/syncplay-test.mjs`
@@ -53,8 +55,16 @@ npx playwright test stutter          # waiting strip + recovery (DOM 'waiting' e
                                       #   drives the real pipeline; network throttle
                                       #   variant is env-gated, see below)
 SOAK_MINUTES=15 npx playwright test soak        # long-run drift check (longvideo)
-STUTTER_HEVC=1 npx playwright test stutter -g HEVC   # transcode stress
-STUTTER_NET=1 npx playwright test stutter -g network  # real 40KB/s throttle
+STUTTER_HEVC=1 npx playwright test stutter -g HEVC   # transcode stress (passed 41s)
+STUTTER_NET=1 npx playwright test stutter -g network  # real data-path starvation
+
+The env-gated NET variant routes one member's entire client through
+`lib/rate-limit-proxy.mjs` (TCP-paced, live-adjustable rate). Do NOT try to
+throttle the video path with CDP: `Network.emulateNetworkConditions` does not
+apply to the media stack's range requests in Chromium (verified: the video
+element buffers at full speed under a 40 KB/s CDP throttle). CDP throttling
+only affects page/API/websocket traffic - which also means the SOAK
+campaign's `--throttle-user` starved the command path, never the video.
 ```
 
 Notes:
@@ -66,6 +76,26 @@ Notes:
 - `features/syncplay/probes/debug-refresh.mjs` / `debug-stall.mjs`:
   standalone repro scripts used to chase those two bugs; kept because they
   print full client console traces.
+
+## 2b. Sessions + resume — `features/sessions/`, `features/resume/`
+
+```bash
+node features/sessions/api/sessions-test.mjs identity   # per-device session
+                                                       # identity, token
+                                                       # rotation, REST+ws
+                                                       # = one session, ws
+                                                       # close lifecycle,
+                                                       # logout cleanup
+cd features/sessions/browser && npx playwright test     # browser login
+                                                       # registers a session;
+                                                       # drawer sign-out
+                                                       # removes it
+cd features/resume/browser && npx playwright test        # multi-tab position,
+                                                       # near-end quit,
+                                                       # abrupt-close window
+node features/resume/api/progress-races.mjs             # server persistence
+                                                       # races (api level)
+```
 
 ## 3. Proxy/tunnel — `features/syncplay/transport/`
 

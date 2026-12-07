@@ -1,14 +1,13 @@
 const { test, expect } = require('@playwright/test');
 const {
-    login, createGroup, joinGroup, playMovie, throttle, waitingStrip, simulateStall,
+    login, createGroup, joinGroup, playMovie, waitingStrip, simulateStall,
     isPlaying, videoPosition, collectSyncPlayLogs
 } = require('../helpers.mjs');
 
 // The stutter scenarios: a slow member makes the group wait, and the waiting
 // state must be surfaced ("Waiting for <member> to catch up…"), then recover.
-// Uses the long direct-play file so throttling reliably starves the player.
-
-const SLOW = 40 * 1024; // 40 KB/s: starves a 1080p stream
+// The DOM-event variant drives the pipeline deterministically; the env-gated
+// variant below starves the real data path through the rate-limit proxy.
 
 test('a stalled member triggers the waiting strip on the other member', async ({ browser }) => {
     const logs = [];
@@ -51,15 +50,20 @@ test('a stalled member triggers the waiting strip on the other member', async ({
     await bob.close();
 });
 
-// The fully realistic variant: an actual network throttle starves the
-// player. Not deterministic (depends on how much the browser has buffered
-// ahead), so env-gated and run with generous timeouts.
+// The real-network stall: bob's ENTIRE client (UI, websocket, video data)
+// goes through lib/rate-limit-proxy.mjs, which paces bytes at the TCP
+// level. CDP Network.emulateNetworkConditions cannot do this - it does
+// not apply to the media stack's range requests in Chromium (verified:
+// under a 40 KB/s CDP throttle the video element buffers at full speed).
+// Env-gated and long: bob joins at full speed, then the proxy drops to
+// 40 KB/s mid-play and the group must wait for him and recover.
+const SLOW_RATE = 40 * 1024; // 40 KB/s vs a ~10 Mbps stream: starves fast
+
 test('a real network throttle eventually stalls the member', async ({ browser }) => {
     test.skip(!process.env.STUTTER_NET, 'set STUTTER_NET=1 to run the network throttle test');
-    // The stall only happens once the pre-buffered content drains, which
-    // can take many minutes - the expect window below (600 s) must fit
-    // inside the test timeout, so raise it past the default 180 s cap.
     test.setTimeout(720_000);
+    const { startRateLimitProxy } = require('../../../../lib/rate-limit-proxy.mjs');
+    const proxy = await startRateLimitProxy({ bytesPerSec: Infinity }); // unthrottled until mid-play
 
     const alice = await browser.newContext();
     const bob = await browser.newContext();
@@ -67,7 +71,7 @@ test('a real network throttle eventually stalls the member', async ({ browser })
     const pageB = await bob.newPage();
 
     await login(pageA, 'admin', 'adminadmin');
-    await login(pageB, 'bob', 'bobbob');
+    await login(pageB, 'bob', 'bobbob', proxy.baseUrl);
     await createGroup(pageA, 'Throttle Group');
     await joinGroup(pageB, 'Throttle Group');
 
@@ -75,16 +79,21 @@ test('a real network throttle eventually stalls the member', async ({ browser })
     await expect.poll(async () => isPlaying(pageA), { timeout: 90_000 }).toBe(true);
     await expect.poll(async () => isPlaying(pageB), { timeout: 90_000 }).toBe(true);
 
-    const unthrottle = await throttle(pageB, SLOW);
-    // Long window: the buffered-ahead amount varies between runs.
-    await expect(waitingStrip(pageA)).toContainText('bob@', { timeout: 600_000 });
-    await unthrottle();
+    // Starve bob's data path mid-play.
+    proxy.setRate(SLOW_RATE);
+    // The stall happens once the pre-buffered window (~15-20 s of a
+    // ~10 Mbps stream) drains; generous window for slower fills.
+    await expect(waitingStrip(pageA)).toContainText('bob@', { timeout: 300_000 });
+
+    // Unthrottle: the group must resume and both must be playing again.
+    proxy.setRate(Infinity);
     await waitingStrip(pageA).waitFor({ state: 'detached', timeout: 120_000 });
     await expect.poll(async () => isPlaying(pageA), { timeout: 120_000 }).toBe(true);
     await expect.poll(async () => isPlaying(pageB), { timeout: 120_000 }).toBe(true);
 
     await alice.close();
     await bob.close();
+    await proxy.close();
 });
 
 // The real-world stutter case: a purchased HEVC file (transcodes for the
