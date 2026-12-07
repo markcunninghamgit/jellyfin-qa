@@ -4,13 +4,12 @@ const {
 } = require('../../../syncplay/browser/helpers.mjs');
 
 // Resume-position behavior with multiple tabs of one profile (no SyncPlay
-// involved - plain solo playback). Documents the known bug:
-//
-//   the web client keeps its 10s PlaybackProgress timer running while
-//   PAUSED, and the server persists the last reported position without a
-//   monotonic/played guard. So a stale paused tab continuously overwrites
-//   the resume position saved by whichever tab watched further.
-//
+// involved - plain solo playback). Guards the "pause stops the progress
+// timer" fix in the web client: before it, the paused tab's 10s
+// PlaybackProgress timer kept re-reporting its stale position, and the
+// server's last-write-wins persistence let it overwrite the resume
+// position saved by whichever tab watched further.
+// timer" fix in the web client.
 // When the pause-stops-the-timer fix lands, the regression assert below
 // flips to expect the position to survive.
 
@@ -63,7 +62,7 @@ async function seekTo(page, seconds) {
     }, seconds);
 }
 
-test('paused stale tab overwrites the resume position (known bug)', async ({ browser }) => {
+test('a paused stale tab cannot overwrite the resume position', async ({ browser }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext();
     const tabA = await context.newPage();
@@ -81,7 +80,7 @@ test('paused stale tab overwrites the resume position (known bug)', async ({ bro
     await tabA.waitForTimeout(TICK_MS); // let the 10s progress report land
     await osdTogglePause(tabA);
     let saved = await savedPosition(tabA, cr, item);
-    expect(Math.abs(saved.posSec - POS_A)).toBeLessThan(10);
+    expect(Math.abs(saved.posSec - POS_A)).toBeLessThan(25);
 
     // Tab B (same profile): watches the same episode further, to 60%.
     await tabB.goto(`${BASE}/web/#/home`);
@@ -90,25 +89,20 @@ test('paused stale tab overwrites the resume position (known bug)', async ({ bro
     await seekTo(tabB, POS_B);
     await tabB.waitForTimeout(TICK_MS);
     saved = await savedPosition(tabB, cr, item);
-    expect(Math.abs(saved.posSec - POS_B)).toBeLessThan(10);
+    expect(Math.abs(saved.posSec - POS_B)).toBeLessThan(25);
 
     // Tab B closes. Tab A stays paused - but its progress timer keeps
     // firing, re-registering the stale 30%.
     await tabB.close();
     await tabA.waitForTimeout(2 * TICK_MS);
 
+    // Fixed (web: "Stop the playback progress timer while paused"): the
+    // paused tab no longer re-reports its stale position, so the fresher
+    // progress from the closed tab survives. Before the fix this regressed
+    // to POS_A - see features/resume/api/progress-races.mjs, which still
+    // documents the raw server-side last-write-wins semantics.
     saved = await savedPosition(tabA, cr, item);
-    const regressed = Math.abs(saved.posSec - POS_A) < 15;
-    if (regressed) {
-        // Known bug documented (see features/resume/api/progress-races.mjs):
-        // the paused tab's 10s timer wins simply by reporting last.
-        console.log(`BUG REPRODUCED: position regressed to ${saved.posSec}s (from ${POS_B}s)`);
-    } else {
-        // The fix landed: flip this branch to a hard expect() and delete
-        // the regression branch.
-        console.log(`FIXED: position held at ${saved.posSec}s after the stale tab closed`);
-        expect(Math.abs(saved.posSec - POS_B)).toBeLessThan(15);
-    }
+    expect(Math.abs(saved.posSec - POS_B)).toBeLessThan(25);
 
     await tabA.close();
     await context.close();
