@@ -30,18 +30,18 @@ tests exist, pass, and are committed.
 
 ## Open items (new)
 
-6. **server: /SyncPlay/New response DTO quirk.** The New response reports
-   IsMember=false/IsSelf=false for the creating session (the session->group
-   map apparently is not updated when building that first DTO); /SyncPlay/List
-   is correct right after. Check the fork's GroupJoined/New path - possibly a
-   real bug worth a fork fix + spec assertion.
-
-8. **android: automated UI framework (Maestro or Compose-test).** Fast path
+6. **android: automated UI framework (Maestro or Compose-test).** Fast path
    first: emulator screenshots reviewed visually (the garbled header-editing
    screen triage). Then a proper automated UI suite for the android app
    screens, starting with the custom-headers settings flow.
 
 ## Done
+- server: /SyncPlay/New IsMember quirk FIXED (202e1cfd3a on jellyfin-contrib
+  syncplay-fork, cherry-picked to the group-info stack branches): NewGroup
+  now passes the creating session to GetInfo, so the New response reports
+  IsMember=true and marks the creator IsSelf (spec assertions in
+  features/syncplay/api/syncplay-test.mjs flip green on the rebuilt image).
+
 
 - headers-double: Envoy edge (EDGE_IMPL=envoy) - Cloudflare's idle ws
   disconnect now modeled (envoy matrix 36/36, caddy fallback 37/37).
