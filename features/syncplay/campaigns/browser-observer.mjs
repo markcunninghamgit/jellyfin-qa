@@ -272,6 +272,7 @@ class WebObserver {
         this.resumeItem = null;
         this.lastResumePos = null;
         this.lastResumeVideoS = null;
+        this.resumeSquelch = 0;
     }
 
     // Saved-resume-position drift watch (the multi-tab stale-position bug
@@ -299,12 +300,22 @@ class WebObserver {
         );
         this.lastResumeVideoS = (videoS === undefined) ? null : videoS;
         if (seeked) this.lastResumePos = null; // we moved with the group: new baseline
+        // The saved position lags the video across a group seek (it is
+        // reported on the 10 s interval), so a seek can surface as a
+        // baseline drop one sample LATE. Squelch regressions for two
+        // samples after any seek (seen once in TABSDET as a false
+        // resume-regressed with videoS=0).
+        if (seeked) this.resumeSquelch = 2;
         if (!itemId) return null;
         const saved = await savedResume(page, itemId);
         if (!saved) return null;
         const prev = this.lastResumePos;
         this.lastResumePos = saved.posS;
         if (prev === null) return saved;
+        if (this.resumeSquelch > 0) {
+            this.resumeSquelch--;
+            return saved;
+        }
         const drop = prev - saved.posS;
         const nearEnd = saved.runTimeS > 0 && prev > 0.9 * saved.runTimeS;
         if (drop > 12 && !(saved.posS === 0 && (saved.played || nearEnd))) {
