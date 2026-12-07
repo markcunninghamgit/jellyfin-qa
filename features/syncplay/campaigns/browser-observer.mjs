@@ -318,7 +318,15 @@ class WebObserver {
         }
         const drop = prev - saved.posS;
         const nearEnd = saved.runTimeS > 0 && prev > 0.9 * saved.runTimeS;
-        if (drop > 12 && !(saved.posS === 0 && (saved.played || nearEnd))) {
+        // A drop to EXACTLY 0 while the video is also at 0 is a restart
+        // (the group re-queued the item or replayed from the beginning):
+        // the server legitimately resets the saved position. Trade-off: a
+        // stale tab paused AT 0 would also write 0 - but the pause-timer
+        // fix means paused tabs never report at all, so post-fix a 0-drop
+        // is a restart; mid-position stale overwrites (the real bug shape)
+        // still fire.
+        const freshRestart = saved.posS === 0 && videoS !== null && videoS < 5;
+        if (drop > 12 && !(saved.posS === 0 && (saved.played || nearEnd)) && !freshRestart) {
             this.incident('resume-regressed', {
                 fromS: Math.round(prev), toS: Math.round(saved.posS),
                 dropS: Math.round(drop), videoS: videoS === null ? null : Math.round(videoS),
