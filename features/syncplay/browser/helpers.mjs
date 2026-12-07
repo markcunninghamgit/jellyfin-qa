@@ -89,7 +89,15 @@ export async function playMovie(page, title, choice = 'group') {
     await page.locator('.btnPlay').first().click();
 
     const dialogText = choice === 'group' ? 'Play for everyone' : 'Play only for myself';
-    await page.locator('.actionSheet, [role="dialog"]').getByText(dialogText).click({ timeout: 15_000 });
+    const sheet = page.locator('.actionSheet, [role="dialog"]');
+    // The group-vs-solo sheet only appears when the session is in a group;
+    // outside groups playback just starts.
+    try {
+        await sheet.waitFor({ timeout: 3_000 });
+        await sheet.getByText(dialogText).click({ timeout: 15_000 });
+    } catch {
+        // no sheet - not in a group, playback starts directly
+    }
 }
 
 /** Whether a confirmation action sheet is currently visible. */
