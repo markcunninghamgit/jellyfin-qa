@@ -42,9 +42,12 @@ async function withSaveFlag(auth, fn) {
 }
 
 async function closeMenu(page) {
-    await page.keyboard.press('Escape');
+    // Escape does NOT close Jellyfin's action sheet (verified: the sheet
+    // stays open and intercepts the next click) - select Off instead, which
+    // closes it deterministically, and fail loudly if it does not.
+    await page.locator('.actionSheetMenuItem').filter({ hasText: 'Off' }).first().click();
     await page.locator('.actionSheetMenuItem').first()
-        .waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+        .waitFor({ state: 'detached', timeout: 10_000 });
 }
 
 test('the subtitle button appears live when the first subtitle arrives mid-playback', async ({ browser }) => {

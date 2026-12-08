@@ -23,12 +23,16 @@ const { playMovie, isPlaying } = require('../../../../lib/browser/helpers.mjs');
 //      fetched keep rendering, a seek still works, the player does not
 //      crash or hang;
 //   2. the player consumes SubtitleChanged (web subtitle-live-menu): the
-//      reopened OSD menu no longer lists the deleted track. The re-fetch
-//      of a dead delivery URL is still exercised through the RENUMBER
-//      path (deleting one of two tracks shifts the survivor's index; the
-//      player's play-time media source maps the shifted index to the
-//      deleted stream), and the 404 it hits is HANDLED ([FIXED] block:
-//      .catch, toast, explicit disable, playback alive).
+//      reopened OSD menu no longer lists the deleted track, and the
+//      renumbered survivor selected from the refreshed menu resolves at
+//      its NEW index (web 4aa13670f8 also patches the player's play-time
+//      media source, which track selection resolves against), so its
+//      delivery re-fetch succeeds. A dead delivery URL is still exercised
+//      through the refresh-FAILURE path: with the SubtitleChanged
+//      refresh's PlaybackInfo fetch blocked, the cached source is kept,
+//      the stale menu still offers the deleted IN-USE track, and
+//      selecting it hits the 404 - HANDLED ([FIXED] block: .catch, toast,
+//      explicit disable, playback alive).
 //   3. a fresh playback session started after the delete no longer lists
 //      the track (the subtitle button hides with zero streams).
 //
@@ -64,11 +68,13 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
         // wherever playback starts a cue window is close and a seek into a
         // window asserts the EXACT cue that should be active.
         //
-        // TWO tracks are uploaded (English A, French B) so the renumber
-        // path can be pinned: deleting A shifts B's stream index down, the
-        // refreshed menu offers B at its NEW index, and the html player's
-        // internal (play-time) media source still maps that index to A -
-        // selecting B re-fetches A's delivery URL and hits the handled 404.
+        // TWO tracks are uploaded (English A, French B) so both the
+        // renumber path and the dead-URL path can be pinned: deleting A
+        // shifts B's stream index down and the refreshed menu offers B at
+        // its NEW index (which must resolve to B itself and succeed);
+        // deleting B while it is IN USE, with the live-refresh fetch
+        // blocked, keeps the stale menu offering it, so selecting it
+        // re-fetches its now-dead delivery URL (the handled 404).
         const srt = srtSpanning(120);
         await uploadSubtitleViaApi(admin, itemId, srt, 'en');
         await uploadSubtitleViaApi(admin, itemId, srt, 'fr');
@@ -120,6 +126,10 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
             await expect
                 .poll(() => deliveryFetches.filter(f => f.status === 200).length, { timeout: 20_000 })
                 .toBeGreaterThan(0);
+            // the delivery URL the FIRST selection fetched (B's original
+            // index) - the renumbered re-fetch below must resolve to a
+            // DIFFERENT (shifted) URL
+            const firstFrenchUrl = deliveryFetches.find(f => f.status === 200)?.url;
             await expect
                 .poll(async () => (await textTrackState(page))?.cueCount, { timeout: 20_000 })
                 .toBeGreaterThan(0);
@@ -136,10 +146,11 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
             // mid-playback ---
             await deleteSubtitleViaApi(second, itemId, trackA.Index);
             // server truth: the stream is gone from MediaStreams immediately
+            // (B remains: baseline + 1)
             await expect
                 .poll(async () => externalStreams(await subtitleStreams(admin, admin.userId, itemId)).length,
                     { timeout: 20_000 })
-                .toBe(baseline);
+                .toBe(baseline + 1);
 
             // The client was already fetched: cached cues keep rendering,
             // no re-fetch happened (the delete triggers no player traffic).
@@ -166,22 +177,93 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
             await expect(refreshed.filter({ hasText: 'French' })).toHaveCount(1);
             await expect(refreshed.filter({ hasText: 'English - SUBRIP' })).toHaveCount(0);
 
-            // --- Re-fetch path: the renumbered survivor resolves to the
-            // deleted stream in the player's play-time media source ---
-            // The html player keeps its own media source from play start
-            // (htmlVideoPlayer._currentPlayOptions - deliberately NOT
-            // patched mid-play). B's index shifted down to A's old slot, so
-            // selecting B from the refreshed menu maps to A inside the
-            // player: the delivery fetch hits the FIXED contract - 404 (was
-            // 500) - and the failure is HANDLED.
+            // --- Renumber path: the survivor resolves at its NEW index ---
+            // Web fix 4aa13670f8 (subtitle-live-menu) also patches the html
+            // player's play-time media source (_currentPlayOptions.mediaSource,
+            // which setCurrentTrackElement resolves track selections against),
+            // so B's shifted index no longer maps to the deleted A: selecting
+            // the survivor from the refreshed menu fetches B's delivery URL
+            // at its NEW index and succeeds. (The first live-menu commit
+            // deliberately left the play-time copy untouched and this
+            // re-fetch 404'd through A's dead URL; the follow-up commit
+            // closed that gap and this block flipped with it. The
+            // 404-handling contract is still pinned below, through the
+            // refresh-failure path.)
             await refreshed.filter({ hasText: 'French' }).first().click();
             await expect(page.locator('.actionSheetMenuItem')).toHaveCount(0, { timeout: 10_000 });
 
-            // The delivery re-fetch hits the FIXED contract: 404 (was 500).
+            // A NEW delivery fetch happened (the player re-initialized the
+            // track), at the survivor's RENUMBERED index (a different
+            // delivery URL than the first fetch) - and it succeeded.
+            await expect
+                .poll(() => deliveryFetches.length, { timeout: 20_000 })
+                .toBeGreaterThan(fetchesBeforeDelete);
+            const survivorFetch = deliveryFetches[deliveryFetches.length - 1];
+            expect(survivorFetch.status).toBe(200);
+            expect(survivorFetch.url).not.toBe(firstFrenchUrl);
+            // and the survivor renders again: cues are live on the new track
+            await expect
+                .poll(async () => (await textTrackState(page))?.cueCount, { timeout: 20_000 })
+                .toBeGreaterThan(0);
+            await expect
+                .poll(async () => ((await textTrackState(page))?.activeText || []).join('|'), { timeout: 15_000 })
+                .toContain('QA-MIDDEL-CUE-');
+            const fetchesAfterReselect = deliveryFetches.length;
+
+            // --- In-use delete + the refresh-FAILURE path to a dead URL ---
+            // B is now the selected, IN-USE track. Block the SubtitleChanged
+            // refresh's PlaybackInfo fetch - the documented failure path of
+            // the live-refresh fix ("on fetch failure the cached source is
+            // kept, the menu just stays as it was until the next
+            // notification") - then delete B from the second session: the
+            // stale menu keeps offering the dead entry, and selecting it
+            // exercises the handled dead-URL 404 deterministically.
+            await page.route(`**/Items/${itemId}/PlaybackInfo*`, (route) => route.abort());
+            const streamsAfterA = externalStreams(await subtitleStreams(admin, admin.userId, itemId));
+            await deleteSubtitleViaApi(second, itemId, streamsAfterA[streamsAfterA.length - 1].Index);
+            await expect
+                .poll(async () => externalStreams(await subtitleStreams(admin, admin.userId, itemId)).length,
+                    { timeout: 20_000 })
+                .toBe(baseline);
+
+            // The IN-USE track was deleted: cues already fetched keep
+            // rendering from the in-memory TextTrack (the delete triggers
+            // no player traffic, no re-fetch).
+            await new Promise(r => setTimeout(r, 2000));
+            expect(deliveryFetches.length).toBe(fetchesAfterReselect);
+            const afterBDelete = await textTrackState(page);
+            expect(afterBDelete.cueCount).toBeGreaterThan(0);
+            // a seek still lands on the EXACT cached cue: t=65s is inside
+            // window [64,70] = cue 9
+            await seekTo(page, 65);
+            await expect
+                .poll(async () => ((await textTrackState(page))?.activeText || []).join('|'), { timeout: 15_000 })
+                .toContain('QA-MIDDEL-CUE-9');
+            expect(await isPlaying(page)).toBe(true);
+
+            // The refresh fetch was aborted, so the cached (stale) source is
+            // kept and the menu STILL offers the dead French entry - the
+            // live-refresh fix's failure contract.
+            const staleMenu = await openSubtitleMenu(page);
+            await expect(staleMenu.filter({ hasText: 'French' })).toHaveCount(1);
+
+            // Selecting the already-selected index is a no-op in the OSD
+            // handler (index === currentIndex), so switch the track OFF
+            // first, then pick the dead entry: the index change makes the
+            // player re-initialize the track and re-fetch B's delivery URL.
+            await staleMenu.filter({ hasText: 'Off' }).first().click();
+            await expect(page.locator('.actionSheetMenuItem')).toHaveCount(0, { timeout: 10_000 });
+            const deadMenu = await openSubtitleMenu(page);
+            await deadMenu.filter({ hasText: 'French' }).first().click();
+            await expect(page.locator('.actionSheetMenuItem')).toHaveCount(0, { timeout: 10_000 });
+
+            // The delivery re-fetch hits the dead URL: 404 (was 500 before
+            // server 52fec395).
             await expect
                 .poll(() => deliveryFetches.filter(f => f.url.includes('/Subtitles/') && f.status === 404).length,
                     { timeout: 20_000 })
                 .toBeGreaterThan(0);
+            await page.unroute(`**/Items/${itemId}/PlaybackInfo*`);
 
             // [FIXED] The 404 is now HANDLED (web fix 5813f98efa,
             // subtitle-track-errors branch, shipped in my-build 9fda36ea87):
@@ -208,7 +290,7 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
             expect(fixedState.cueCount).toBe(0);
             expect(fixedState.modes).toContain('disabled');
             // f) a seek into a cue window renders nothing (the dead track is off)
-            await seekTo(page, 65); // inside window [64,70] = cue 9
+            await seekTo(page, 24); // inside window [24,30] = cue 4
             await new Promise(r => setTimeout(r, 3000));
             const deadState = await textTrackState(page);
             expect((deadState?.activeText || []).join('|')).not.toContain('QA-MIDDEL-CUE-');
