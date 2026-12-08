@@ -6,16 +6,6 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **REBASE PROJECT (user directive, top priority): move all forks onto
-   latest upstream master.** Phase 1: survey (rebase-survey agent) -
-   per-repo inventory of our commits, already-fixed-upstream analysis
-   (drop those), conflict forecast, per-repo work orders into
-   design/upstream-rebase-plan.md. Phase 2: per-repo rebase agents
-   (server, web, android, packaging) in worktrees - never rewrite
-   existing branches; archive old my-build lines; recreate my-build on
-   the new base; build + run the relevant jellyfin-qa suites green.
-   Phase 3: new GHCR image line + PUSH-READY for the user.
-
 2. **playlist-share-fixes green-run (fix agent handoff, 2026-12-08).** The
    three pinned playlist share-model bugs are fixed on jellyfin-contrib
    branch playlist-share-fixes (worktree wt-playlist-bugs, off
@@ -39,7 +29,7 @@ tests exist, pass, and are committed.
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-4. **merge DONE, flip pending (2026-12-08).** All 5 issue-fix branches
+4. **merge DONE; image flip IN PROGRESS (rebuild-verify agent).** All 5 issue-fix branches
    merged into server my-build @ b3920edb15 (parent 2a9b37fcf4), no
    conflicts, dotnet build gate 0 errors after every merge (211 warnings =
    constant pre-existing). Remaining: after phase3 browser suites finish,
@@ -50,6 +40,13 @@ tests exist, pass, and are committed.
    flips green. Then PUSH-READY carries the whole new line.
 
 ## Done
+1. **REBASE PROJECT DONE (2026-12-08).** All forks on latest upstream
+   master (server my-build b3920edb15 contains upstream b872d73030, web
+   4e86be3846 contains e249c5fc2c, android on master tip, packaging
+   13.0.0). Phase 3 verification COMPLETE: API battery 555 pass / 14
+   by-design red pins; browser 34 pass / 0 fail / 3 by-design skips
+   against dev13 on :8097; design/phase3-verification.md @ jellyfin-qa
+   440fbb5. Old v12.4 lines archived (archive/*-v12.4).
 - api: playlists + play-queue matrix (BACKLOG item 1, done 2026-12-08):
   features/playlists/api/playlists-test.mjs (108 asserts, green x8
   consecutive runs; sessions-test/remote-control/churn re-run green after).
