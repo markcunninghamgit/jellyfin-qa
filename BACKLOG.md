@@ -37,7 +37,10 @@ tests exist, pass, and are committed.
    rerun the red-pinned specs ([ISSUE #NNNN] pins + playlist
    [FLIP-ON-REBUILD] asserts + subtitle-attachment fetch sanity, since
    issue-13991 adds API-key params to attachment DeliveryUrls), confirm
-   flips green. Then PUSH-READY carries the whole new line.
+   flips green. Also rerun the API battery once on the rebuilt image
+   (incl. the new resume-limit-test.mjs [#18369] regression guard,
+   jellyfin-qa b76ac6b) and append the results to
+   design/phase3-verification.md. Then PUSH-READY carries the whole new line.
 
 ## Done
 1. **REBASE PROJECT DONE (2026-12-08).** All forks on latest upstream
