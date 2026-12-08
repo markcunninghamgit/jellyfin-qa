@@ -34,6 +34,19 @@ the suites that assert UX features need a server+web build containing them:
 
 ## 1. REST + websocket harness — `features/syncplay/api/syncplay-test.mjs`
 
+**Use-case framing (applies to every SyncPlay suite in this repo):** SyncPlay
+is covered as TWO first-class use cases — multi-user watch parties (several
+users in one group) AND solo multi-device (ONE user syncing their own
+devices, e.g. a web tab plus the phone of the same account, in one group).
+The harness makes no distinction: a synthetic session is one Client = one
+user+device+socket, and a solo group is just a group whose member sessions
+happen to share a userId. Coverage that would break if membership were
+keyed by user instead of session is exactly what protects the solo case:
+phase22 (session-scoped membership — same user's sessions are independent
+members, listed and swept separately), the group-info self-marker checks,
+and the tab-leadership/tab-handover specs. New scenarios must not assume a
+group has more than one distinct user, nor that one user means one member.
+
 Synthetic sessions (one Client = one user+device+socket). Never re-auth the
 same device twice in one scenario: tokens rotate and force-end sessions
 (harness caches tokens per device).
