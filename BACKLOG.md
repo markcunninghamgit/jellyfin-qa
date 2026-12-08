@@ -14,15 +14,27 @@ tests exist, pass, and are committed.
    then rerun BOTH features/subtitles/browser (7 tests) AND the new
    group-dialog-keyboard spec (should flip green). Then record the push
    commands in PUSH-READY (web my-build first).
-2. **api: remote-control session commands.** The /Sessions/{id}/Playing
-   family (Playing, Playing/{Command}, Playing/Seek, Playstate) is what a
-   controlling client uses. Probe as admin controlling bob's session: what
-   reaches a connected websocket target (features/sessions has the ws
-   harness), what happens with no target websocket (does the command land
-   on session state anyway?), and whether bob can control admin's session
-   (authz). Pin like the authz/quickconnect matrices.
 
 ## Done
+- api: remote-control session-command matrix (BACKLOG item 2, done
+  2026-12-08): features/sessions/api/remote-control-test.mjs rewritten as the
+  full admin-controls-bob matrix (100 asserts, green x5 consecutive runs) -
+  supersedes and CORRECTS the earlier 17-assert protocol spec: capabilities
+  are declared via the supportsMediaControl QUERY param (the old spec's body
+  POST was a no-op), delivery is NOT gated on capabilities at all, and the
+  earlier claim that only opted-in sessions receive commands was wrong.
+  Pinned: /Playing family enumerated from SessionController.cs (v12.4 has no
+  separate /Playing/Seek route - Seek is Playing/{command}+seekPositionTicks
+  query); ws delivery shapes (Play/Playstate/GeneralCommand, ControllingUserId
+  on everything except Message -> DisplayMessage which carries all-zeros);
+  remote /Playing does NOT set NowPlayingItem (record flips only when the
+  target obeys and reports); no-ws target: 204 + silent drop, record
+  untouched; authz cells bob->admin 403 / anon 401 / unknown session id 404
+  for everyone (lookup precedes permission); missing/bad params 400;
+  capabilities persist per device id across sessions (spec uses per-run
+  device ids); SupportsRemoteControl (declared + live ws) gates only the
+  controllableByUserId discovery filter. Playback stopped and all spec
+  sessions cleaned up by the spec itself; sessions-test/churn still green.
 - android: Maestro multi-header editor stress + persistence flows (item 1,
   done 2026-12-08): multi-header-stress-flow.yaml (5 entries, every pair
   bound to its own row via below-chains, Connect/Choose server stay
@@ -157,9 +169,13 @@ tests exist, pass, and are committed.
   disconnect now modeled (envoy matrix 36/36, caddy fallback 37/37).
 
 - sessions: remote control protocol spec (remote-control-test.mjs,
-  PASS 17 asserts): capabilities opt-in, Playstate ws delivery,
-  query-param seek position, obey-then-report semantics, REST-only
-  sessions receive nothing.
+  PASS 17 asserts): Playstate ws delivery, query-param seek position,
+  obey-then-report semantics, REST-only sessions receive nothing.
+  (Superseded 2026-12-08 by the full remote-control matrix above, which
+  also corrected its capabilities claim: delivery is NOT opt-in - the
+  spec's body-based /Sessions/Capabilities call was a no-op, the flag is
+  the supportsMediaControl QUERY param and only feeds the discovery
+  filter.)
 
 - library: item details round trip (item-details-test.mjs, PASS 18
   asserts): full item media sources/streams (hevc mov confirmed),
