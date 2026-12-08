@@ -6,15 +6,7 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **waiting-strip-stuck is growing run over run: 8 -> 15 -> 31.** The
-   observer flags the SyncPlay waiting strip stuck visible for N
-   consecutive samples. Either the strip legitimately sticks under
-   pause-burst/buffer load (product behavior worth understanding) or the
-   observer threshold is too tight. Pull the TABSDET4 samples: correlate
-   the stuck windows with gremlin actions, check whether the strip
-   actually clears when the group resumes, and tighten or fix
-   accordingly.
-2. **tab-leadership handover: adopted tab opened playback 184s off the group
+1. **tab-leadership handover: adopted tab opened playback 184s off the group
    and dragged the saved position backward — ROOT-CAUSED, client fix in,
    spec blocked.** TABSDET3 20:20:37 finding root-caused (was NOT a stale
    backgrounded tab): the adopting leader's video OPENED at the wrong
@@ -34,13 +26,13 @@ tests exist, pass, and are committed.
    syncplay-fork + container swap. By-design remainder: last-write-wins per
    (user,item) and a correct adoption still moving the saved position to the
    group position are legitimate (pinned by features/resume).
-3. **android: Maestro multi-header editor stress + persistence flow.** The
+2. **android: Maestro multi-header editor stress + persistence flow.** The
    custom-headers regression flow covers one entry; the original garble only
    showed with several rows. Add a flow: 4-5 entries via "Add header", every
    name/value bound to its own row, "Connect" stays reachable in the bounded
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI).
-4. **browser spec: issue-3 mid-playback subtitle deletion** (from the
+3. **browser spec: issue-3 mid-playback subtitle deletion** (from the
    subtitle triage). Play testvideo with an uploaded external sub, delete
    from a second session: cues keep rendering, seek survives, re-select hits
    the 404 delivery route with a HANDLED failure, fresh sessions stop
@@ -48,6 +40,30 @@ tests exist, pass, and are committed.
 
 ## Done
 
+- waiting-strip-stuck trend 8 -> 15 -> 31 (TABSDET 1/3/4): RESOLVED as
+  observer over-counting, NOT a product bug. Reconstructed every
+  waiting-strip window from all three events.jsonl: the strip was visible
+  in 100% of samples where the server group state was Waiting and 0% of
+  Playing/Paused samples (0 mismatches in ~1150 samples) - it clears
+  promptly on group resume (every flagged window's next sample: waiting
+  gone, group Playing/Paused). Web code agrees:
+  jellyfin-web-contrib src/plugins/syncPlay/ui/groupBanner.js shows the
+  strip on group-state-change only for state === 'Waiting' and removes it
+  on any other state. The trend was two observer artifacts:
+  (a) the incident refired on EVERY sample past the 8-sample threshold
+  (no dedupe), so counts were per-sample, not per-window - real windows
+  were 2 -> 5 -> 6 (TABSDET4's 26-sample window alone produced 19 of the
+  31); (b) the threshold counted legitimate load-induced Waiting:
+  gremlin set-queue churn (17 -> 31 -> 38 per run; each flagged window
+  bracketed by 2-5 set-queues) legitimately keeps the group Waiting for
+  minutes. Fix in features/syncplay/campaigns/browser-observer.mjs:
+  "stuck" now means the strip lingers while the server says the group is
+  NOT Waiting (genuine client-side failure to clear), threshold 2
+  consecutive samples (guards the state-fetch/strip-read race), one
+  incident per episode (latched), unknown group state never counts, and
+  the sample event now records groupWaiting. Replayed the new detector
+  over all three runs' samples: 0 incidents. No web/server change; no
+  rebuild needed.
 - android vs the headers-double (BACKLOG item 3): the TRUE client E2E stands
   and passes green - features/headers/android/e2e-double.mjs (~7 min, fully
   re-runnable: emulator prep incl. hosts + CA-into-zygote's-Conscrypt-view,

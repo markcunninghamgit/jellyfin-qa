@@ -266,6 +266,8 @@ class WebObserver {
         this.samplesSinceBanner = 0;
         this.samplesSinceBannerStale = 0;
         this.samplesWaiting = 0;
+        this.samplesStripLingering = 0;
+        this.stripLatched = false;
         this.incidentCount = 0;
         this.actionCount = 0;
         this.lastLeaderIdx = -1;
@@ -390,7 +392,23 @@ class WebObserver {
         } else {
             this.samplesSinceBanner = 0;
         }
+        // The waiting strip is CORRECT whenever the server says the group is
+        // in the Waiting state: the client hides it on every group-state-change
+        // (groupBanner.js updateWaiting only keeps it for state === 'Waiting').
+        // TABSDET 1/3/4 analysis: across ~1150 samples the strip was visible in
+        // 100% of Waiting samples and 0% of Playing/Paused samples - it tracks
+        // the group state exactly. Gremlin load (set-queue/buffer/seek churn)
+        // legitimately keeps a group Waiting for minutes, so a merely-long
+        // Waiting period is NOT a stuck strip. "Stuck" means the strip
+        // LINGERS after the group left Waiting (client failed to clear).
+        // groupState is fetched just before the strip check, so a state
+        // transition landing between the two reads can produce one false
+        // sample - hence the 2-sample threshold (~15-35 s). Unknown group
+        // state (fetch error) never counts (fail-soft).
+        const groupWaiting = group?.State === 'Waiting';
         if (waiting) this.samplesWaiting++; else this.samplesWaiting = 0;
+        const stripLingering = waiting && group !== null && !groupWaiting;
+        if (stripLingering) this.samplesStripLingering++; else this.samplesStripLingering = 0;
 
         // Stuck-playback incident: group says playing but our video is paused
         // or absent for several consecutive samples.
@@ -414,6 +432,7 @@ class WebObserver {
             groupPlayingItem: group?.PlayingItemName ?? null,
             members: group?.Participants?.length ?? null,
             waiting,
+            groupWaiting,
             banner: /group/i.test(banner || ''),
             driftS,
             savedPosS: saved?.posS ?? null,
@@ -459,8 +478,22 @@ class WebObserver {
         } else {
             this.samplesSinceBannerStale = 0;
         }
-        if (this.samplesWaiting >= 8) { // ~2 min continuously
-            this.incident('waiting-strip-stuck', { samples: this.samplesWaiting });
+        if (this.samplesStripLingering >= 2) {
+            // One incident per episode: latch until the strip actually
+            // clears (the old code refired on every sample, so a single
+            // long window reported as many incidents - the TABSDET4
+            // "growth" 8 -> 15 -> 31 was really 2 -> 5 -> 6 windows with
+            // per-sample refiring on top).
+            if (!this.stripLatched) {
+                this.stripLatched = true;
+                this.incident('waiting-strip-stuck', {
+                    samples: this.samplesStripLingering,
+                    groupState: group?.State ?? null,
+                    consecutiveWaiting: this.samplesWaiting
+                });
+            }
+        } else {
+            this.stripLatched = false;
         }
         if (group && !inGroup) {
             this.incident('membership-lost', { groupState: group.State });
