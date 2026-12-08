@@ -27,14 +27,18 @@ tests exist, pass, and are committed.
    the STRONG criteria into a wave-4 shortlist, then run the per-issue
    pipeline top-down (probe -> spec -> fix-through -> TRIAGED line).
 
-3d. **Wave-5 prep: deferred-pool triage needs expanded fixtures.** The
+
+## Done
+3d. **DONE (fixtures + shortlist; pipeline running) Wave-5 prep: deferred-pool triage needs expanded fixtures.** The
    remaining 188-issue deferred pool mostly needs Shows/Music/Books
    libraries and NFO/provider-metadata fixtures the harness lacks. Build
    the fixture setup (media crafting + library provisioning scripts in
    jellyfin-qa/setup), then triage the deferred pool top-down for STRONG
    candidates and start the wave-5 pipeline.
+   Done: 4 standing fixtures (jellyfin-qa c9c20b1, Movies untouched) +
+   Wave 5 ranked shortlist (11 items, workspace 081749d). The wave-5
+   pipeline itself continues as standing item 3.
 
-## Done
 3c. **DONE (2026-12-08) PR descriptions for waves 2-4 branches.** ~18 upstream PR candidates
    exist (issue-fix branches, server + web), none with a drafted
    description. Write prs/NN-*.md files in the workspace repo (existing
