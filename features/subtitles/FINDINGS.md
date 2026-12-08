@@ -8,6 +8,7 @@ Reproduce everything with:
 ```bash
 node features/subtitles/api/subtitle-lifecycle-test.mjs
 node features/subtitles/api/subtitle-permissions-test.mjs
+node features/subtitles/api/stream-index-stability-test.mjs
 ```
 
 Both passed green on 2026-02-14 (see git log). The Movies library mounts
@@ -188,7 +189,19 @@ Verified live by the lifecycle spec (upload → list → fetch → delete):
   3. **stream indexes renumber after every delete** (verified: the survivor
      of a two-subtitle item moved Index 1 → 0), so any client holding
      stream indexes (the open OSD menu, an in-flight download dialog) is
-     working with stale references;
+     working with stale references. Upstream jellyfin#17681 generalizes
+     this: it is not delete-specific — external subtitle streams are
+     inserted at list position 0 and the whole list renumbered by
+     position on every refresh, so the add shifts embedded streams too
+     (FFProbeVideoInfo.Fetch: AddExternalSubtitlesAsync →
+     `InsertRange(0, …)` + `mediaStreams[i].Index = i`). Pinned by
+     `api/stream-index-stability-test.mjs`: embedded (video/audio/embedded
+     sub) indexes must be identical across add/remove snapshots, a new
+     external sub must be appended after the highest embedded index, and
+     the surviving external must keep its index across a delete. All five
+     pins are marked [ISSUE #17681] and stay RED against the v12.4 image
+     until a fix ships (server fix branch:
+     `issue-17681-stream-index-stability` on upstream/master);
   4. the delivery route
      `GET /Videos/{id}/{msid}/Subtitles/{idx}/Stream.srt`
      (`SubtitleController.cs:208-211`) carries **no `[Authorize]`** —
