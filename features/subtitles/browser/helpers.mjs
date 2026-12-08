@@ -61,11 +61,11 @@ export async function trimExternalSubtitles(auth, userId, itemId, keep) {
 }
 
 /** Uploads an SRT via the REST API (the "other session" of the live-refresh test). */
-export async function uploadSubtitleViaApi(auth, itemId, srt = SRT) {
+export async function uploadSubtitleViaApi(auth, itemId, srt = SRT, language = 'en') {
     const res = await api(`/Videos/${itemId}/Subtitles`, {
         method: 'POST', ...auth,
         body: {
-            Language: 'en', Format: 'srt',
+            Language: language, Format: 'srt',
             IsForced: false, IsHearingImpaired: false,
             Data: Buffer.from(srt).toString('base64')
         }
