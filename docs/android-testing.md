@@ -45,8 +45,11 @@ cd sources/jellyfin-android && ./gradlew assembleLibreDebug
 adb install -r app/build/outputs/apk/libre/debug/*-libre-debug.apk
 ```
 
-The debug package id is `org.jellyfin.mobile.debug`. To test a feature
-branch, just check it out in that clone and rebuild.
+The debug package id is `org.jellyfin.mobile.mc.debug` (the my-build
+contrib fork uses its own application id, `org.jellyfin.mobile.mc`, plus
+the `.debug` build-type suffix; the runner installs its
+`proprietary/debug` APK). To test a feature branch, just check it out in
+that clone and rebuild.
 
 ## 4. Driving the app
 
@@ -102,9 +105,26 @@ Flows live in `clients/android/maestro/`:
   entry, assert removal.
 - `browse-movies-flow.yaml` — full login as admin → home renders → open
   the Movies library → assert the provisioned media is listed.
+- `multi-header-stress-flow.yaml` — stress the custom-headers editor with
+  5 entries: every name/value pair asserted bound to its own row (relative
+  below-chains), "Connect"/"Choose server" stay reachable (bounded-list
+  layout fix), then two entries are deleted and the remaining pairs
+  re-asserted. The editor is filled by a keyboard walk (`Tab` +
+  `Remote Dpad Down` move the focus; Compose auto-scrolls the bounded
+  list to the focused field) — Maestro scroll gestures are never used on
+  the editor: every gesture path crosses a filled Compose text field,
+  whose long-press-drag selection silently clears the typed text.
+- `headers-persistence-flow.yaml` — the Room DB round trip through the
+  real UI: 3 headers typed into the editor, persisted by a real Connect
+  against the probe server (`clients/android/smoke/probe-server.py`,
+  started by the runner on host port 9998: valid `/System/Info/Public`
+  so the connect probe passes, 404 for the web app so the WebView bounces
+  the app back to the connect screen), force-stop (`killApp` = `am
+  force-stop`), relaunch, and all 3 pairs read back from the editor.
 
 The one-command runner boots the emulator if it is not up, reinstalls the
-debug APK, then runs every flow with `maestro test`:
+debug APK, starts the probe server (for headers-persistence-flow), then
+runs every flow with `maestro test`:
 
 ```bash
 bash clients/android/run-maestro.sh                        # all flows

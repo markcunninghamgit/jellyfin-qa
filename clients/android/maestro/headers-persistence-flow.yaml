@@ -1,0 +1,163 @@
+# Custom-headers persistence flow: prove the Room DB round trip through the
+# REAL UI - type 3 headers into the editor, get them persisted by a real
+# Connect, force-stop the app, relaunch, and read all 3 pairs back out of
+# the editor (loaded from Room). headers-smoke.sh already proved the
+# DB->UI direction by seeding the DB out of band; this flow gets the
+# headers INTO the DB through the UI itself (ServerSelection only persists
+# via switchServer/onConnected after the connect probe passes).
+#
+# The connect target is the probe server (clients/android/smoke/
+# probe-server.py, started by run-maestro.sh on host port 9998): it answers
+# GET /System/Info/Public with a valid Jellyfin system info (so the SDK
+# probe passes and the headers are saved with the server row) and 404s
+# everything else (so the embedded WebView's main frame load fails and
+# JellyfinWebViewClient bounces the app back to the connect screen - the
+# editor, pre-filled from Room, is the very screen the flow needs).
+# That bounce repeats after the force-stop/relaunch, which is what brings
+# the flow back to the editor without any out-of-band state.
+#
+# Filling uses the same keyboard-walk as multi-header-stress-flow (see the
+# notes there): no gesture ever scrolls the editor, because scroll
+# gestures destroy typed Compose text fields on this app.
+appId: org.jellyfin.mobile.mc.debug
+name: headers-persistence-flow
+tags:
+  - android
+  - custom-headers
+  - persistence
+---
+- launchApp:
+    appId: org.jellyfin.mobile.mc.debug
+    clearState: true
+
+- assertVisible: 'Connect to Server'
+
+# Point the app at the probe server
+- tapOn: 'Host'
+- inputText: '10.0.2.2:9998'
+- hideKeyboard
+
+# Expand the advanced section and add 3 header entries
+- tapOn: 'Advanced settings'
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+
+# Keyboard-walk the editor: row 1
+- tapOn: 'Header name'
+- inputText: 'X-Test-1'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-1'
+- assertVisible:
+    text: 'value-1'
+    below:
+      text: 'X-Test-1'
+
+# row 2
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-2'
+- assertVisible:
+    text: 'X-Test-2'
+    below:
+      text: 'value-1'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-2'
+- assertVisible:
+    text: 'value-2'
+    below:
+      text: 'X-Test-2'
+
+# row 3 (the list auto-scrolls to reveal the focused field)
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-3'
+- assertVisible:
+    text: 'X-Test-3'
+    below:
+      text: 'value-2'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-3'
+- assertVisible:
+    text: 'value-3'
+    below:
+      text: 'X-Test-3'
+
+# Drop the focus/keyboard so the Connect button is reachable and tappable
+- hideKeyboard
+
+# The bounded editor kept the rest of the screen in place: Connect is right
+# there. Connecting is what persists the headers to the Room DB.
+- tapOn: 'Connect'
+
+# The probe passes, the server row + headers land in Room, and the WebView
+# main frame 404s on the probe server, bouncing the app back to the connect
+# screen with the connection error (JellyfinWebViewClient.onErrorReceived).
+- extendedWaitUntil:
+    visible: 'Connection cannot be established[\s\S]*'
+    timeout: 60000
+- assertVisible: 'Connect to Server'
+
+# --- The real persistence step: force-stop the app (Maestro's killApp is
+# `am force-stop <appId>`) and relaunch. The saved server row sends the app
+# through the WebView -> 404 -> connect-screen bounce again. ---
+- killApp: org.jellyfin.mobile.mc.debug
+- launchApp:
+    appId: org.jellyfin.mobile.mc.debug
+- extendedWaitUntil:
+    visible: 'Connection cannot be established[\s\S]*'
+    timeout: 90000
+- assertVisible: 'Connect to Server'
+
+# The editor reopens pre-filled from Room (ServerSelection's LaunchedEffect
+# loads the saved server and auto-expands the editor when headers exist):
+# every typed pair must have survived the force-stop + process restart.
+# Rows 1-2 are in view at the top of the bounded list.
+- assertVisible: 'X-Test-1'
+- assertVisible:
+    text: 'value-1'
+    below:
+      text: 'X-Test-1'
+- assertVisible:
+    text: 'X-Test-2'
+    below:
+      text: 'value-1'
+- assertVisible:
+    text: 'value-2'
+    below:
+      text: 'X-Test-2'
+
+# The hostname was persisted too
+- assertVisible: 'http://10.0.2.2:9998'
+
+# Row 3 is below the fold: keyboard-walk the focus down to it (Compose
+# auto-scrolls the bounded list) and assert the third pair as well.
+- tapOn: 'X-Test-1'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- assertVisible:
+    text: 'X-Test-3'
+    below:
+      text: 'value-2'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- assertVisible:
+    text: 'value-3'
+    below:
+      text: 'X-Test-3'
+- hideKeyboard
+
+# The editor is still fully functional after the round trip: the connect
+# screen chrome is reachable and the entries are editable.
+- assertVisible: 'Add header'
+- assertVisible: 'Connect'
+- assertVisible: 'Choose server'

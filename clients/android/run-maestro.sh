@@ -19,9 +19,10 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
 source "$REPO/clients/android/env.sh"
 
 MAESTRO="${MAESTRO:-$HOME/.maestro/bin/maestro}"
-PKG=org.jellyfin.mobile.debug
+# my-build fork installs under its own id (org.jellyfin.mobile.mc + debug suffix)
+PKG=org.jellyfin.mobile.mc.debug
 AVD="${AVD:-testavd}"
-APK="${APK:-$(cd "$REPO/.." && pwd -P)/jellyfin-android-contrib/app/build/outputs/apk/libre/debug/jellyfin-android-v0.0.0-dev.1-libre-debug.apk}"
+APK="${APK:-$(cd "$REPO/.." && pwd -P)/jellyfin-android-contrib/app/build/outputs/apk/proprietary/debug/jellyfin-android-v0.0.0-dev.1-proprietary-debug.apk}"
 FLOWS="$REPO/clients/android/maestro"
 OUT="$REPO/test-results/maestro"
 
@@ -54,8 +55,27 @@ adb install -r "$APK" >/dev/null || fail "APK install failed"
 [ "${ANDROID_E2E:-1}" = "0" ] && { echo "== env ready (ANDROID_E2E=0: flows skipped) =="; exit 0; }
 mkdir -p "$OUT"
 cd "$REPO"
-if [ "$#" -gt 0 ]; then
-  exec "$MAESTRO" test --debug-output "$OUT" "$@"
-else
-  exec "$MAESTRO" test --debug-output "$OUT" "$FLOWS"
+
+# 3b. The headers-persistence-flow connects to the probe server
+# (clients/android/smoke/probe-server.py: valid /System/Info/Public for the
+# connect probe, 404 for the web app - see the flow header). Start it if
+# nothing listens on the port yet; it is killed again when maestro exits.
+PROBE_PORT=9998
+PROBE_PID=""
+if ! (exec 3<>"/dev/tcp/127.0.0.1/$PROBE_PORT") 2>/dev/null; then
+  exec 3<&- 2>/dev/null || true
+  nohup python3 "$REPO/clients/android/smoke/probe-server.py" "$PROBE_PORT" \
+    "$REPO/test-results/qa-probe.log" >/dev/null 2>&1 &
+  PROBE_PID=$!
+  sleep 1
+  echo "== probe server started on :$PROBE_PORT (pid $PROBE_PID) =="
 fi
+
+if [ "$#" -gt 0 ]; then
+  "$MAESTRO" test --debug-output "$OUT" "$@"
+else
+  "$MAESTRO" test --debug-output "$OUT" "$FLOWS"
+fi
+RC=$?
+[ -n "$PROBE_PID" ] && kill "$PROBE_PID" 2>/dev/null
+exit $RC

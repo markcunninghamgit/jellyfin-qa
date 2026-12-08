@@ -1,4 +1,4 @@
-appId: org.jellyfin.mobile.debug
+appId: org.jellyfin.mobile.mc.debug
 name: Jellyfin Android QA
 # Maestro workspace config for the flows in this directory. The server
 # address (10.0.2.2:8096 - the emulator's loopback to the host's local

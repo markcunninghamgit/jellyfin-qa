@@ -1,0 +1,168 @@
+# Multi-header editor stress flow: the original garbled-editor bug only
+# showed with several rows, so stress the custom-headers editor with 5
+# entries: add them all via "Add header", fill every name/value pair, assert
+# each pair renders bound to its own row (relative below-chains), assert the
+# bounded scroll list never pushes "Connect"/"Choose server" off the screen
+# (the layout fix), then delete two entries and assert the remaining rows
+# keep their pairs. Does not connect; the editor is reachable pre-connection.
+#
+# How the 5 rows get filled: the editor is a bounded (240dp) scrollable
+# Column - only the top ~2 rows are exposed to the UI tree at a time - and
+# every Maestro scroll gesture (swipe / scroll / scrollUntilVisible, even in
+# the editor's own padding) lands on a filled Compose text field, whose
+# long-press-drag selection gesture destroys the typed text (verified on
+# the emulator: fields silently revert to empty hints). So the flow never
+# gesture-scrolls the editor. Instead it taps the first field once and then
+# keyboard-walks the editor: after each entry, "Tab" + "Remote Dpad Down"
+# moves focus to the next field, and Compose auto-scrolls the bounded list
+# (bringIntoView) to reveal it. Every field is then asserted right where it
+# was typed, against the previously typed text (below-selectors) - a value
+# that ends up bound to the wrong row breaks the chain, which is exactly
+# the original garble regression this flow guards.
+appId: org.jellyfin.mobile.mc.debug
+name: multi-header-stress-flow
+tags:
+  - android
+  - custom-headers
+---
+- launchApp:
+    appId: org.jellyfin.mobile.mc.debug
+    clearState: true
+
+- assertVisible: 'Connect to Server'
+
+# Expand the advanced section to reveal the editor
+- tapOn: 'Advanced settings'
+- assertVisible: 'Custom HTTP headers'
+- assertVisible: 'Add header'
+
+# Five empty entries (the editor list is bounded, so the button stays put)
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+- tapOn: 'Add header'
+
+# Focus the first name field, then keyboard-walk the whole editor
+- tapOn: 'Header name'
+
+# --- Row 1 ---
+- inputText: 'X-Test-1'
+- assertVisible: 'X-Test-1'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-1'
+- assertVisible:
+    text: 'value-1'
+    below:
+      text: 'X-Test-1'
+
+# --- Row 2 ---
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-2'
+- assertVisible:
+    text: 'X-Test-2'
+    below:
+      text: 'value-1'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-2'
+- assertVisible:
+    text: 'value-2'
+    below:
+      text: 'X-Test-2'
+
+# --- Row 3 (the list auto-scrolls to reveal the focused field) ---
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-3'
+- assertVisible:
+    text: 'X-Test-3'
+    below:
+      text: 'value-2'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-3'
+- assertVisible:
+    text: 'value-3'
+    below:
+      text: 'X-Test-3'
+
+# --- Row 4 ---
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-4'
+- assertVisible:
+    text: 'X-Test-4'
+    below:
+      text: 'value-3'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-4'
+- assertVisible:
+    text: 'value-4'
+    below:
+      text: 'X-Test-4'
+
+# --- Row 5 ---
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'X-Test-5'
+- assertVisible:
+    text: 'X-Test-5'
+    below:
+      text: 'value-4'
+- pressKey: Tab
+- pressKey: Remote Dpad Down
+- inputText: 'value-5'
+- assertVisible:
+    text: 'value-5'
+    below:
+      text: 'X-Test-5'
+
+# Drop the focus/keyboard so the full connect screen is measurable again
+- hideKeyboard
+
+# --- With 5 filled entries the editor must not have pushed the rest of
+# the connect screen away (the bounded-list layout fix): Connect and Choose
+# server are still reachable on screen without scrolling past the editor ---
+- assertVisible: 'Add header'
+- assertVisible: 'Connect'
+- assertVisible: 'Choose server'
+
+# --- Delete entry 5 (its Remove button is the one below row 4's value) ---
+- tapOn:
+    text: 'Remove'
+    below:
+      text: 'value-4'
+- assertNotVisible: 'X-Test-5'
+- assertNotVisible: 'value-5'
+# row 4 must still be there, correctly paired
+- assertVisible:
+    text: 'value-4'
+    below:
+      text: 'X-Test-4'
+
+# --- Delete entry 4 (same window: its Remove button is below row 3's value) ---
+- tapOn:
+    text: 'Remove'
+    below:
+      text: 'value-3'
+- assertNotVisible: 'X-Test-4'
+- assertNotVisible: 'value-4'
+
+# --- The remaining rows (1, 2, 3) persist correctly, still bound to their
+# own pairs; the list settled at its bottom so rows 2-3 are in view ---
+- assertVisible: 'value-2'
+- assertVisible:
+    text: 'X-Test-3'
+    below:
+      text: 'value-2'
+- assertVisible:
+    text: 'value-3'
+    below:
+      text: 'X-Test-3'
+- assertVisible: 'Add header'
+- assertVisible: 'Connect'
+- assertVisible: 'Choose server'

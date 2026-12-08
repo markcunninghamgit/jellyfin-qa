@@ -2,7 +2,7 @@
 # Jellyfin, then browse to the Movies library and assert it renders.
 # Requires the provisioned server (admin/adminadmin, Movies library with
 # the setup media: longvideo, testvideo, TheHumanEquationFinal).
-appId: org.jellyfin.mobile.debug
+appId: org.jellyfin.mobile.mc.debug
 name: browse-movies-flow
 tags:
   - android
@@ -10,7 +10,7 @@ tags:
   - browse
 ---
 - launchApp:
-    appId: org.jellyfin.mobile.debug
+    appId: org.jellyfin.mobile.mc.debug
     clearState: true
 
 # Fresh install: native connect screen -> enter the local server address

@@ -2,14 +2,14 @@
 # local server address -> reach the WebView login screen.
 # Asserts at minimum the address/connection step (per the QA backlog item);
 # the login itself is completed only in browse-movies-flow.
-appId: org.jellyfin.mobile.debug
+appId: org.jellyfin.mobile.mc.debug
 name: connect-flow
 tags:
   - android
   - connect
 ---
 - launchApp:
-    appId: org.jellyfin.mobile.debug
+    appId: org.jellyfin.mobile.mc.debug
     clearState: true
 
 # Native Compose connect screen is up

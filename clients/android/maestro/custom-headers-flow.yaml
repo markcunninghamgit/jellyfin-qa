@@ -3,14 +3,14 @@
 # fix (per-entry column layout, scrollable bounded list) - add a header row,
 # assert the fields hold the typed text, delete the entry, assert removal.
 # Does not connect to the server; the editor is reachable pre-connection.
-appId: org.jellyfin.mobile.debug
+appId: org.jellyfin.mobile.mc.debug
 name: custom-headers-flow
 tags:
   - android
   - custom-headers
 ---
 - launchApp:
-    appId: org.jellyfin.mobile.debug
+    appId: org.jellyfin.mobile.mc.debug
     clearState: true
 
 - assertVisible: 'Connect to Server'

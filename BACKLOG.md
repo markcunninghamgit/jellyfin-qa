@@ -6,14 +6,7 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **android: Maestro multi-header editor stress + persistence flow.** The
-   custom-headers regression flow covers one entry; the original garble only
-   showed with several rows. Add a flow: 4-5 entries via "Add header", every
-   name/value bound to its own row, "Connect" stays reachable in the bounded
-   scroll list, force-stop + relaunch asserts persistence (Room round trip
-   through the real UI). (IN FLIGHT - subagent maestro-multiheader wrote
-   multi-header-stress-flow.yaml + headers-persistence-flow.yaml, running.)
-2. **api: remote-control session commands.** The /Sessions/{id}/Playing
+1. **api: remote-control session commands.** The /Sessions/{id}/Playing
    family (Playing, Playing/{Command}, Playing/Seek, Playstate) is what a
    controlling client uses. Probe as admin controlling bob's session: what
    reaches a connected websocket target (features/sessions has the ws
@@ -22,6 +15,13 @@ tests exist, pass, and are committed.
    (authz). Pin like the authz/quickconnect matrices.
 
 ## Done
+- android: Maestro multi-header editor stress + persistence flows (item 1,
+  done 2026-12-08): multi-header-stress-flow.yaml (5 entries, every pair
+  bound to its own row via below-chains, Connect/Choose server stay
+  reachable, 2 deletions re-asserted) + headers-persistence-flow.yaml
+  (3 headers persisted by a real connect, force-stop + relaunch, all pairs
+  read back from the editor - Room round trip through the real UI); full
+  maestro suite 5/5 green on org.jellyfin.mobile.mc.debug.
 - verify: mid-deletion [PINNED-BUG] flip (BACKLOG item 3, done 2026-12-08
   ~01:35): image jellyfin-mybuild:dev rebuilt (server my-build@52fec3953e,
   web my-build@9fda36ea87 incl. subtitle-track-errors 5813f98efa), container
