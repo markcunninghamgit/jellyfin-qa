@@ -17,6 +17,11 @@ tests exist, pass, and are committed.
    AFTER the server syncplay-group-permissions branch is merged into server
    my-build, then rebuild+verify once for both.
 
+- server: solo-use-case code-comment fixes (BACKLOG item 2, done 2026-12-08):
+  syncplay-solo-comments @ 623d0ce4be (off syncplay-group-permissions),
+  6 files comment-only, dotnet build 0 analyzer errors. Item 9 (web strings)
+  moves to the P5 web branch's scope.
+
 ## Done
 - verify: OSD keyboard fix + subtitle live-menu in one rebuild (BACKLOG item
   1, done 2026-12-08 ~04:10 UTC): osd-dialog-keyboard (d68b337102) merged
