@@ -6,11 +6,11 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
-   in flight (branch in wt-web-perms + permissions-ui.spec.js against its
-   own :8097 container). When it reports: fold the branch into web my-build
-   AFTER the server syncplay-group-permissions branch is merged into server
-   my-build, then rebuild+verify once for both.
+1. **api: playlists + play-queue coverage.** The /Playlists CRUD family and
+   the instant mix / PlayQueue endpoints have no jellyfin-qa coverage.
+   Probe as admin on testvideo: create/annotate/delete a playlist, add/remove
+   items, and the authz cells (bob's access to admin's playlist, anon).
+   Pin like the authz/quickconnect/remote-control matrices.
 
 - server: solo-use-case code-comment fixes (BACKLOG item 2, done 2026-12-08):
   syncplay-solo-comments @ 623d0ce4be (off syncplay-group-permissions),
