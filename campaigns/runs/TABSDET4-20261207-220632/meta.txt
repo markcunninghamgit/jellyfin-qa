@@ -1,0 +1,12 @@
+campaign=TABSDET4
+mode=direct
+started=2026-12-07T22:06:32Z
+duration_sec=7200
+group=TABSDET4 group
+image_pinned=jellyfin-syncplay:dev
+image_running=jellyfin-syncplay:dev
+image_provenance=syncplay-fork@52fec3953e|syncplay-fork@82b12f3eba
+actors=g1:gremlin
+web_users=w1 tabs_user=wt/3
+movie=longvideo android=0
+workspace_head=e113c0f

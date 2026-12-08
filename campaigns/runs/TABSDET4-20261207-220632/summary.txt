@@ -1,0 +1,5 @@
+campaign TABSDET4 summary
+events by kind: {'beat': 33, 'action': 806, 'obs': 899, 'incident': 40}
+actors: {'orchestrator': 19, 'g1': 763, 'TABSDET4-w1': 464, 'TABSDET4-wt': 532}
+top acts: {'sample': 466, 'sample-tabs': 430, 'burst-pause': 139, 'burst-unpause': 139, 'seek': 130, 'pause': 73, 'unpause': 59, 'set-queue': 38, 'buffer': 38, 'ready-after-buffer': 38, 'ping': 36, 'tab-close': 36}
+driftS: n=333 median=0.0 p95=0.1 max=0.2

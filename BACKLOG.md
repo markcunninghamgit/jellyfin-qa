@@ -6,11 +6,14 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **TABSDET4 in flight (triage ~00:06 UTC).** Verifies the two mid-run
-   observer fixes (visible-card wait, restart-shape resume drops). Expect
-   interact/replay ~0 and resume-regressed only in non-restart shapes. The
-   one GENUINE product finding to watch for: tab-leadership handover to a
-   stale tab dragging the saved position backward (item 2).
+1. **waiting-strip-stuck is growing run over run: 8 -> 15 -> 31.** The
+   observer flags the SyncPlay waiting strip stuck visible for N
+   consecutive samples. Either the strip legitimately sticks under
+   pause-burst/buffer load (product behavior worth understanding) or the
+   observer threshold is too tight. Pull the TABSDET4 samples: correlate
+   the stuck windows with gremlin actions, check whether the strip
+   actually clears when the group resumes, and tighten or fix
+   accordingly.
 2. **tab-leadership handover: adopted tab opened playback 184s off the group
    and dragged the saved position backward — ROOT-CAUSED, client fix in,
    spec blocked.** TABSDET3 20:20:37 finding root-caused (was NOT a stale
