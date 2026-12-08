@@ -22,14 +22,20 @@
 // delete, the rescan picks up the file removal, the series-scoped
 // query keeps E02 after the delete (the divergence control), and
 // cleanup restores everything.
-// RED pin [ISSUE #15151] flips GREEN when the fix image ships:
-//   E02 still appears in the GLOBAL Next Up after E01's file is deleted.
+// RED pin [ISSUE #15151] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@c59751c733 (fix dd7094445c merged): E02
+// still appears in the GLOBAL Next Up after E01's file is deleted.
+// Verified green x3 consecutive.
 //
 // Fix: branch issue-15151-nextup-deleted-episode @ de9f79d385 - the
 // candidate query also recovers series from the play records that
 // deletion retains under the placeholder item id (an episode's primary
 // user data key is its series id + season/episode numbers), so a
 // series whose anchor episode was deleted stays a Next Up candidate.
+// Follow-up dd7094445c on the same branch: the recovery lookup read
+// SeriesPresentationUniqueKey off the SERIES row (always null there -
+// it is an episode-level copy); it must read the series'
+// PresentationUniqueKey, the key the Next Up join groups by.
 //
 // Self-cleaning: start-of-run sweep (leftover libraries/folders) + a
 // finally block that removes the library and rescans. testvideo is

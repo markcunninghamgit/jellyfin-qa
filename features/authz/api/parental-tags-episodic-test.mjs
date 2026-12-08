@@ -23,10 +23,29 @@
 // whitelist) shows E01; row 2 (pure block) hides the episodes; the
 // policies round-trip; bob's policy is restored and cleanup removes
 // the throwaway library.
-// RED pins [ISSUE #18341] flip GREEN when the fix image ships:
-//   1. the whitelisted episode is REACHABLE by id under
-//      AllowedTags+BlockedTags (ancestor blocked),
-//   2. the whitelisted episode is LISTED for bob under that policy.
+// RED pins [ISSUE #18341] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@c59751c733 (fixes 074ff63890 + 16cf2e9038
+// merged): the whitelisted episode is REACHABLE by id and LISTED for
+// bob under AllowedTags+BlockedTags (ancestor blocked). Verified green
+// x2 consecutive.
+//
+// Fix notes (two follow-ups beyond the original branch):
+//   - 16cf2e9038: the by-id and listing paths also run
+//     IsVisibleStandalone, whose ancestor walk re-checked every parent
+//     with the blocked-tags policy - a blocked series/season still
+//     doomed the whitelisted episode. The walk now skips the
+//     blocked-tags check (tag inheritance is enforced on the item
+//     itself; skipBlockedTagsCheck threaded through
+//     IsVisible/IsParentalAllowed/IsVisibleViaTags).
+//   - spec setup order fixed (this file): a SERIES tag edit PROPAGATES
+//     the tag into its seasons'/episodes' OWN tags (ItemUpdateController),
+//     so the original order (episode tagged first, series second)
+//     stamped the block tag into E01's own tags - the upstream-pinned
+//     case where an item's own blocked tag always hides it even under a
+//     whitelist (GetQueryFilters_AllowedTags_OnlyIncludesAllowedItems).
+//     The series is now tagged FIRST so E01's own tags stay exactly
+//     [ALLOW_TAG] and the block reaches it only via inheritance, which
+//     is the issue's actual scenario.
 //
 // Fix: branch issue-18341-parental-tags-episodic @ 074ff63890 - an
 // item's own blocked tag always hides it (unchanged, pinned by the
@@ -137,17 +156,25 @@ try {
     assert(!!series && !!season, `the series and season resolve`);
     const [e1, e2] = eps;
 
-    // tag E01 with the allow tag, the series with the block tag
+    // Tag the SERIES with the block tag FIRST, then E01 with the allow tag.
+    // Order matters: a series tag edit PROPAGATES the tag into its seasons'
+    // and episodes' OWN tags (ItemUpdateController), so tagging the series
+    // after E01 would stamp the block tag into E01's own tags - the
+    // upstream-pinned case where an item's own blocked tag always hides it
+    // even under a whitelist (GetQueryFilters_AllowedTags_OnlyIncludesAllowedItems).
+    // The issue's scenario is the INHERITED block: E01's own tags stay
+    // exactly [ALLOW_TAG] while the block reaches it only through the series.
     const tagItem = async (id, tags) => {
         const dto = (await api(`/Items/${id}`, admin)).data;
         const r = await api(`/Items/${id}`, { method: 'POST', ...admin, body: { ...dto, Tags: tags } });
         assert(r.status === 204, `tag edit accepted (got ${r.status})`);
     };
-    await tagItem(e1.Id, [ALLOW_TAG]);
     await tagItem(series.Id, [BLOCK_TAG]);
+    await tagItem(e1.Id, [ALLOW_TAG]);
     await sleep(500);
     const e1Tags = (await api(`/Items/${e1.Id}`, admin)).data?.Tags || [];
-    assert(e1Tags.includes(ALLOW_TAG), `E01 carries the allow tag (${JSON.stringify(e1Tags)})`);
+    assert(e1Tags.includes(ALLOW_TAG) && !e1Tags.includes(BLOCK_TAG),
+        `E01's OWN tags are exactly the allow tag (got ${JSON.stringify(e1Tags)} - if the block tag is in there, the series-tag propagation contaminated the scenario; tag the series first)`);
     const seriesTags = (await api(`/Items/${series.Id}`, admin)).data?.Tags || [];
     assert(seriesTags.includes(BLOCK_TAG), `the series carries the block tag (${JSON.stringify(seriesTags)})`);
 
