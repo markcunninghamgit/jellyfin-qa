@@ -28,10 +28,11 @@
 // actor added to two movies resolves to ONE person id, both movies
 // list it, PersonIds finds both), the movie-editor rename (A) is
 // consistent, and cleanup restores everything.
-// RED pins [ISSUE #18362] flip GREEN when the fix image ships:
-//   1. the movie's cast still lists the person after the person rename,
-//   2. /Persons search finds the person under its new name,
-//   3. PersonIds still resolves the referencing movies.
+// RED pins [ISSUE #18362] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@57e92643ff (fix 147b7fb164 merged): all 3
+// pins green - the movie's cast lists the person after the person
+// rename, /Persons finds the person under its new name, PersonIds
+// still resolves the referencing movies. Verified green x2 consecutive.
 //
 // Fix: branch issue-18362-person-rename @ 147b7fb164 - the person rename
 // carries the credit rows over (PeopleRepository.UpdatePeopleName),

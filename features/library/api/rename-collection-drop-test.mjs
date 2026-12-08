@@ -19,11 +19,15 @@
 // GREEN pins: the scan/rename machinery itself works (the crafted movie
 // resolves, the collection is created with the movie linked, the rename
 // is picked up at the new path, cleanup restores everything).
-// RED pins [ISSUE #18809] flip GREEN when the fix image ships:
-//   1. the renamed movie is still in its collection (membership by the
-//      replacement's id),
-//   2. the collection's ChildCount is unchanged by the rename,
-//   3. a rename BACK also keeps the membership.
+// RED pins [ISSUE #18809] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@57e92643ff (fix 1bd4f55268 merged via the
+// Folder.cs conflict consolidated into the single #18809 deferred
+// block): all 3 pins green - the renamed movie stays in its collection,
+// ChildCount is unchanged, and the rename back keeps the membership.
+// Verified green x3 consecutive (the first post-swap run hit the usual
+// cold-scan membership lag - members: [none] - clean on every rerun);
+// the consolidated block also preserves the merged #17908 DateCreated
+// inheritance (date-added-replace-test stays green on this image).
 //
 // Fix: branch issue-18809-rename-collection-drop @ 1bd4f55268 - in
 // Folder.ValidateChildrenInternal2 the scan defers deleting a removed
