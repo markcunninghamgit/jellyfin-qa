@@ -39,18 +39,25 @@
 //     playlist (private + not owner + no share) gets 404 on EVERY playlist
 //     route. 403 only appears for visible-but-not-permitted writes.
 //   - Share grants (POST /Users/{userId}) apply IMMEDIATELY (t+0): read access
-//     for a CanEdit:false share, full edit for CanEdit:true. They do NOT
-//     survive a metadata-save race: a second save shortly (~10ms) after the
-//     share save triggers a background refresh that re-materializes the
-//     playlist from its create-time snapshot, wiping the share (pinned below
-//     with a back-to-back save + settle; with a larger gap the share can
-//     survive the race - observed both ways).
-//   - Sharing a playlist with a user who CANNOT see it (private, no share)
-//     crashes with 500 NullReferenceException: PlaylistManager.AddUserToShares
-//     re-resolves the playlist FOR THE TARGET USER and dereferences null.
-//   - DELETE /Playlists/{id}/Users/{userId} is a SILENT NO-OP at t+0 (204 but
-//     the share remains listed): the manager re-fetches the playlist and
-//     List.Remove uses reference equality on PlaylistUserPermissions.
+//     for a CanEdit:false share, full edit for CanEdit:true. They SURVIVE a
+//     metadata-save race [PINNED-BUG 1 FIXED - FLIP-ON-REBUILD]: on the current
+//     v12.4 image a second save shortly (~10ms) after the share save wipes the
+//     share (background refresh re-materializes from the create-time
+//     snapshot); the playlist-share-fixes branch fixes the instance divergence
+//     (PlaylistManager.GetPlaylistForUser now resolves through the library
+//     cache, like the refresh pipeline). Today this block is RED; it flips
+//     green once a rebuilt image ships the fixes.
+//   - Sharing a playlist with a user who CANNOT see it (private, no share) is
+//     a legal grant: 204, the target immediately gains access [PINNED-BUG 3
+//     FIXED - FLIP-ON-REBUILD]: on v12.4 AddUserToShares re-resolved the
+//     playlist FOR THE TARGET USER and NRE'd (500, also for nonexistent
+//     users). Fixed branch resolves in the REQUESTING (owner) context and
+//     404s unknown target users. Today RED; flips green on rebuild.
+//   - DELETE /Playlists/{id}/Users/{userId} actually removes the share at t+0
+//     [PINNED-BUG 2 FIXED - FLIP-ON-REBUILD]: on v12.4 the manager re-fetched
+//     the playlist and List.Remove fell back to reference equality on
+//     PlaylistUserPermissions (204 but the share stayed listed). Fixed branch
+//     removes by user id. Today RED; flips green on rebuild.
 //   - PlaylistItemId == the media item id (entries are not individually
 //     addressable): DELETE Items?EntryIds=<id> removes ALL entries of that
 //     item, including duplicates.
@@ -276,24 +283,36 @@ expect(await api(`/Playlists/${plId}/Users/${adminId}`, { method: 'DELETE', ...B
 expect(await api(`/Playlists/${plId}/Users/${bobId}`, { method: 'DELETE', ...B }), 204,
     'CanEdit bob DELETE own share: 204');
 
+// [PINNED-BUG 2 FIXED - FLIP-ON-REBUILD] DELETE /Playlists/{id}/Users/{userId}
+// used to be a silent 204 no-op at t+0: the share stayed listed because
+// RemoveUserFromShares re-fetched the playlist and List.Remove fell back to
+// reference equality on PlaylistUserPermissions. The playlist-share-fixes
+// branch removes by user id, so the share is GONE at t+0. Today these two
+// asserts are RED on the v12.4 image; they flip green once a rebuilt image
+// ships the fixes.
 const usersAfter = await api(`/Playlists/${plId}/Users`, A);
-assert(usersAfter.data.some(s => s.UserId === bobId && s.CanEdit === true),
-    't+0 after bob\'s self-removal the share is STILL LISTED (RemoveUserFromShares is a silent no-op: List.Remove by reference equality)');
+assert(!usersAfter.data.some(s => s.UserId === bobId),
+    't+0 after bob\'s self-removal the share is GONE (was: STILL LISTED - RemoveUserFromShares List.Remove by reference equality) [FLIP-ON-REBUILD]');
 
 expect(await api(`/Playlists/${plId}/Users/${bobId}`, { method: 'DELETE', ...A }), 204,
     'owner DELETE bob\'s share: 204');
 const usersAfterOwner = await api(`/Playlists/${plId}/Users`, A);
-assert(usersAfterOwner.data.some(s => s.UserId === bobId),
-    't+0 after the owner\'s removal the share is STILL LISTED (same no-op bug)');
+assert(!usersAfterOwner.data.some(s => s.UserId === bobId),
+    't+0 after the owner\'s removal the share is GONE (was: STILL LISTED - same no-op bug) [FLIP-ON-REBUILD]');
 
-// The revert: shares are WIPED when a metadata save races the share save - a
-// background refresh re-materializes the playlist from its create-time
-// snapshot (playlist.xml is only rewritten on >= MetadataImport updates, so
-// it still says <Shares />; DB blob writes lag behind the refresh). The race
-// only fires on a FRESH playlist (deterministic 3/3 with create->share->
-// back-to-back rename; a heavily-mutated playlist's writes have already
-// caught up, and with a larger gap the share can survive - observed both
-// ways), so it is pinned on a dedicated fresh playlist below in Phase D.
+// [PINNED-BUG 1 FIXED - FLIP-ON-REBUILD] The share-wipe race: on the v12.4
+// image a fresh playlist whose share grant was immediately followed by a
+// metadata save (rename) lost the grant after settle. Mechanism (pinned with
+// live xml/DB polling): PlaylistManager resolved playlists via GetItemList,
+// which hands out FRESH database-deserialized instances, while the metadata
+// refresh pipeline (the ForceSave refresh AddToPlaylistInternal queues for
+// every item add) operates on the library CACHE instance - so the grant was
+// invisible to the refresh, and the refresh's late save (~135ms after
+// create) wrote the shareless create-time state back over the grant (DB blob
+// AND playlist.xml). The playlist-share-fixes branch resolves
+// GetPlaylistForUser through the library cache, so mutations and refreshes
+// share one instance and the grant survives. Today the asserts below are RED
+// on the v12.4 image; they flip green once a rebuilt image ships the fixes.
 
 // ---------------------------------------------------------------------------
 // Phase D: the share-wipe race (fresh playlist) + private playlists
@@ -311,10 +330,11 @@ expect(await api(`/Playlists/${wipeId}`, { method: 'POST', ...A, body: { Name: `
     204, 'back-to-back rename save (races the share save)');
 await sleep(2500);
 const wipeUsers = await api(`/Playlists/${wipeId}/Users`, A);
-assert(Array.isArray(wipeUsers.data) && wipeUsers.data.length === 0,
-    'after the racing save + settle the share list has REVERTED to [] (share grants do not survive a metadata-save race - pinned known bug)');
-expect(await api(`/Playlists/${wipeId}/Items?ids=${TV}`, { method: 'POST', ...B }), 403,
-    'post-wipe bob add item: 403 again (share gone, playlist still open)');
+assert(Array.isArray(wipeUsers.data) && wipeUsers.data.length === 1
+    && wipeUsers.data[0].UserId === bobId && wipeUsers.data[0].CanEdit === true,
+    'after the racing save + settle the share SURVIVES (was: list REVERTED to [] - grant wiped by the create-time snapshot) [FLIP-ON-REBUILD]');
+expect(await api(`/Playlists/${wipeId}/Items?ids=${TV}`, { method: 'POST', ...B }), 204,
+    'post-race bob add item: 204 (CanEdit share intact after the racing save) [FLIP-ON-REBUILD]');
 
 const privCreate = await api('/Playlists', {
     method: 'POST', ...A,
@@ -338,14 +358,32 @@ await sleep(1500);
 expect(await api(`/Playlists/${privId}`, B), 404,
     'private state is stable after settle (create-time snapshot is consistent)');
 
-// the NRE: sharing a playlist with a user who cannot see it
-const nreShare = await api(`/Playlists/${privId}/Users/${bobId}`, { method: 'POST', ...A, body: { CanEdit: true } });
-assert(nreShare.status === 500,
-    `share with a user who CANNOT see the playlist: 500 NullReferenceException (got ${nreShare.status}) - AddUserToShares re-resolves the playlist for the TARGET user`);
+// [PINNED-BUG 3 FIXED - FLIP-ON-REBUILD] Sharing a playlist with a user who
+// cannot see it used to 500 (NullReferenceException):
+// PlaylistManager.AddUserToShares re-resolved the playlist FOR THE TARGET
+// user, who has no visibility yet, and dereferenced null (also 500 for a
+// nonexistent target user). The playlist-share-fixes branch validates
+// against the REQUESTING (owner) context - granting access to a user who
+// cannot see the playlist yet is the point of the operation - and maps
+// unknown target users to 404. Fixed contract asserted below; today these
+// asserts are RED on the v12.4 image and flip green once a rebuilt image
+// ships the fixes. The grant is revoked afterwards so the later Phase F
+// instant-mix check still sees the playlist as invisible to bob.
+expect(await api(`/Playlists/${privId}/Users/${bobId}`, { method: 'POST', ...A, body: { CanEdit: true } }),
+    204, 'owner shares with a user who CANNOT see the playlist: 204 grant (was: 500 NRE) [FLIP-ON-REBUILD]');
+expect(await api(`/Playlists/${privId}`, B), 200,
+    'granted bob can now GET the private playlist: 200 (grant is effective at t+0) [FLIP-ON-REBUILD]');
+const grantedPerm = await api(`/Playlists/${privId}/Users/${bobId}`, B);
+assert(grantedPerm.status === 200 && grantedPerm.data.CanEdit === true,
+    `granted bob's share entry reads CanEdit:true (got ${grantedPerm.status}) [FLIP-ON-REBUILD]`);
 const ghostId = '11111111111111111111111111111111';
 const ghostShare = await api(`/Playlists/${privId}/Users/${ghostId}`, { method: 'POST', ...A, body: { CanEdit: true } });
-assert(ghostShare.status === 500,
-    `share with a nonexistent user: 500 (same NRE path) (got ${ghostShare.status})`);
+assert(ghostShare.status === 404,
+    `share with a nonexistent user: 404 (was: 500 NRE) (got ${ghostShare.status}) [FLIP-ON-REBUILD]`);
+expect(await api(`/Playlists/${privId}/Users/${bobId}`, { method: 'DELETE', ...A }), 204,
+    'owner revokes bob\'s grant again: 204 (so the Phase F visibility checks stay 404)');
+expect(await api(`/Playlists/${privId}`, B), 404,
+    'after revocation bob cannot see the private playlist again: 404 [FLIP-ON-REBUILD]');
 
 // obsolete query-param create path: no IsPublic -> PRIVATE (null -> false),
 // the opposite of the body path default
