@@ -122,3 +122,61 @@ unexpected failures; every red is a by-design issue pin whose fix lands with the
 five issue-fix branches. The two intentional-contract re-pins are committed. The
 line is READY for the image flip step; `jellyfin-dev13` stays up on :8097 for
 follow-ups (re-verify the [#NNNN] pins there after the fix branches merge).
+
+## Closing: post-fix-merge battery (2026-12-08, final image)
+
+Image flip after the six fix branches merged into server `my-build`. Final
+image `jellyfin-mybuild:dev13` = `sha256:f0f52e1bc8ce...` (labels: server
+`my-build@b53a0ddc45`, web `my-build@4e86be3846`, packaging
+`my-build@faad124`; `JELLYFIN_VERSION=13.0.0`). `jellyfin-dev13` swapped on
+:8097 (same `jellyfin-data13`), healthy, 13.0.0.
+
+Note on `b53a0ddc45`: the merge of `issue-12999-apikey-playlists` (7f108fd8af)
+was verified BROKEN first — the earlier merge with `playlist-share-fixes` had
+kept the share-fixes library-cache body of `PlaylistManager.GetPlaylistForUser`
+and dropped the #12999 empty-user tolerance, so every user-checked
+`/Playlists` route still 400'd with "Guid can't be empty" for API keys
+(apikey-playlist spec 7/7 red on image 696ac532e130 / server 7f108fd8af).
+Fixed on the merge line (`b53a0ddc45`: library-cache resolution AND
+empty-user tolerance combined; controllers' `User.GetIsApiKey()` checks
+remain the gate), image rebuilt, spec flipped 7/7 green x2.
+
+Full API battery on the final image (node from repo root,
+`TEST_BASE=http://localhost:8097`; one spec at a time, syncplay slowest last;
+no playwright by design):
+
+| Suite | Spec | Result |
+|---|---|---|
+| library | item-details / items-query / watched-state | 3x green |
+| library | alt-versions-test | green ([#18787] pins green, x2) |
+| library | apikey-playlist-test | green (7/7 [#12999] pins flipped, x2) |
+| playlists | playlists-test | green (9 [FLIP-ON-REBUILD] share-model asserts green) |
+| subtitles | subtitle-lifecycle / subtitle-permissions / language-match | 3x green |
+| subtitles | mks-first-request-test | green ([#18604] pin green) |
+| subtitles | stream-index-stability-test | 4/5 [#17681] pins green; 1 residual red (below) |
+| authz | endpoint-matrix-test | green |
+| authz | unauth-endpoints-test | [#13983]/[#13985] pins green; 2 residual reds (below) |
+| quickconnect | quickconnect-test | green |
+| sessions | sessions-test / churn-test / remote-control-test | 3x green |
+| resume | progress-races / userdata-dedup-test / resume-limit-test | 3x green (incl. the #18369 resume-limit guard) |
+| headers | double-test | green |
+| syncplay | syncplay-test / permissions-test | 2x green |
+| syncplay | session-cleanup-test (fast) / idle-sweep-test (180/60) | 2x green |
+
+Residual reds, all BY DESIGN and documented in their spec headers (the only
+nonzero exits in the battery):
+
+1. `unauth-endpoints-test`: 2x [#13988] raw-image anonymous pins - the merged
+   issue-13991 branch (da7dc3b6a0) gates only attachment + subtitle-stream
+   endpoints, not ImageController; a #13988 branch is still outstanding.
+2. `stream-index-stability-test`: 1x [#17681] survivor-index pin - the fix
+   recomputes external indexes from embeddedMax+1 on every refresh, so
+   deleting the FIRST of two externals still renumbers the survivor
+   (3->2 observed); persisting external indexes across deletes is the
+   remaining work.
+
+Everything else green: 23/25 specs exit 0, zero unexpected failures, zero
+regressions from the six merges (the earlier-flipped specs all stayed green
+on this image). The 13.0.0 line (server b53a0ddc45 + web 4e86be3846 +
+packaging faad124) is verified ready; PUSH-READY regeneration can list
+server `my-build` (b53a0ddc45) as to-push.

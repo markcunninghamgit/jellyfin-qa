@@ -37,16 +37,18 @@
 // `app` as a QUERY param, GET list, DELETE /Auth/Keys/{key}); v12.4 had
 // POST /Keys with a body {App}.
 //
-// *** RED UNTIL FIX *** The assertions marked [ISSUE #12999] below assert
-// the CORRECT (post-fix) contract and FAIL against the current server by
-// design. They flip green when the issue-12999-apikey-playlists branch
-// (cut off upstream/master; PlaylistManager.GetPlaylists tolerates the
-// userless API-key principal and the controller permission checks bypass
-// per-user checks via User.GetIsApiKey(), matching the existing upstream
-// RemoveItemFromPlaylist/DeleteItem API-key handling) ships in a rebuilt
-// image. Do not "fix" this spec to match the current behavior; the matrix
-// in the header above documents today's failure surface. Workaround (per
-// the upstream report): use a browser session token.
+// *** FLIPPED GREEN 2026-12-08 *** The [ISSUE #12999] assertions are GREEN
+// on the jellyfin-mybuild:dev13 image built from server my-build@b53a0ddc45
+// (issue-12999-apikey-playlists a4babc9b48 merged as 7f108fd8af, PLUS the
+// merge-line fix b53a0ddc45: the merge with playlist-share-fixes had kept
+// the share-fixes library-cache body of GetPlaylistForUser and dropped the
+// empty-user tolerance, restoring the "Guid can't be empty" 400 - the
+// combined method now resolves through the library cache AND returns the
+// playlist unfiltered for the userless API-key principal, while the
+// controllers' User.GetIsApiKey() permission checks remain the gate).
+// The header matrix above documents the PRE-FIX failure surface; the API
+// key column now reads 200/204 like the session column. Do not "fix" this
+// spec to regress to the old behavior.
 //
 // Usage: node features/library/api/apikey-playlist-test.mjs [port|url]
 
@@ -203,4 +205,4 @@ const keysAfter = await api('/Auth/Keys', A);
 assert(!(keysAfter.data.Items ?? []).some(k => (k.AppName ?? '').startsWith(QA_PREFIX)),
     'cleanup: no qa-12999 API keys remain');
 
-log(`[${DEVICE}] done; exitCode=${process.exitCode ?? 0} (RED rows above are expected until the fix ships)`);
+log(`[${DEVICE}] done; exitCode=${process.exitCode ?? 0} ([ISSUE #12999] pins green on server my-build@b53a0ddc45)`);
