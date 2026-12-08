@@ -15,11 +15,6 @@ tests exist, pass, and are committed.
    existing branches; archive old my-build lines; recreate my-build on
    the new base; build + run the relevant jellyfin-qa suites green.
    Phase 3: new GHCR image line + PUSH-READY for the user.
-2. **api: playlists + play-queue coverage.** The /Playlists CRUD family and
-   the instant mix / PlayQueue endpoints have no jellyfin-qa coverage.
-   Probe as admin on testvideo: create/annotate/delete a playlist, add/remove
-   items, and the authz cells (bob's access to admin's playlist, anon).
-   Pin like the authz/quickconnect/remote-control matrices.
 
 - server: solo-use-case code-comment fixes (BACKLOG item 2, done 2026-12-08):
   syncplay-solo-comments @ 623d0ce4be (off syncplay-group-permissions),
@@ -34,6 +29,31 @@ tests exist, pass, and are committed.
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
 ## Done
+- api: playlists + play-queue matrix (BACKLOG item 1, done 2026-12-08):
+  features/playlists/api/playlists-test.mjs (108 asserts, green x8
+  consecutive runs; sessions-test/remote-control/churn re-run green after).
+  Surface enumerated from PlaylistsController.cs + InstantMixController.cs
+  (v12.4 has NO PlayQueue controller and no playlist-delete route - delete is
+  DELETE /Items/{id} via LibraryController, Playlist.CanDelete = admin ||
+  owner). Pinned: body-create defaults IsPublic=true -> OpenAccess=true, so
+  ANY user reads admin's new playlist + items immediately (writes stay 403,
+  DELETE /Items 401); the obsolete query-param create path defaults PRIVATE
+  (opposite of the body path); visibility is the first gate (invisible users
+  get 404 on every route, 403 only for visible-but-not-permitted writes);
+  share model t+0 cells (CanEdit:false = read-only, CanEdit:true = full edit
+  incl. rename, owner-only /Users reads+grants); [PINNED-BUG] share grants
+  are wiped by a metadata-save race (back-to-back save after the share POST
+  reverts Shares to the create-time snapshot - deterministic on a fresh
+  playlist); [PINNED-BUG] DELETE /Users/{userId} is a silent no-op (204 but
+  share still listed - List.Remove by reference equality);
+  [PINNED-BUG] sharing a playlist with a user who cannot see it = 500
+  NullReferenceException (AddUserToShares re-resolves for the TARGET user);
+  PlaylistItemId == media id so EntryIds-remove deletes all duplicates;
+  name/items persist while Shares/OpenAccess mutate-race reverts; anon 401
+  on all routes; instant-mix shapes (movie -> 200 empty QueryResult,
+  private playlist -> 404 for bob, nonexistent id 404, empty guid 400).
+  Self-cleaning: qa-pl-matrix* playlists swept at start and end; testvideo
+  only, longvideo untouched.
 - verify: OSD keyboard fix + subtitle live-menu in one rebuild (BACKLOG item
   1, done 2026-12-08 ~04:10 UTC): osd-dialog-keyboard (d68b337102) merged
   into web my-build as merge commit 4ac539a469, worktree removed (branch
