@@ -31,7 +31,8 @@ tests exist, pass, and are committed.
 3. **merge the issue-fix branches into the new my-build line + flip the red
    pins.** After phase3-verify baselines the 13.0.0 line: merge
    issue-17681-stream-index-stability, issue-18604-mks-null-path,
-   issue-13991-unauth-endpoints, playlist-share-fixes (when it lands) into
+   issue-13991-unauth-endpoints, issue-18787-alt-version-reparent,
+   playlist-share-fixes (when it lands) into
    server my-build; rebuild dev13; the [ISSUE #NNNN] + playlist [PINNED-BUG]
    red pins flip green. Then PUSH-READY carries the whole new line.
 
