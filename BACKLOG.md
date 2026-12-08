@@ -6,27 +6,31 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **verify: OSD keyboard fix + subtitle live-menu in one rebuild.** When
-   the osd-keyboard subagent lands the group-dialog keyboard fix (branch
-   osd-dialog-keyboard) and the subtitle-finisher gets the browser suite
-   green: merge osd-dialog-keyboard into web my-build, rebuild
-   jellyfin-mybuild:dev (all three sources @ my-build), swap the container,
-   then rerun BOTH features/subtitles/browser (7 tests) AND the new
-   group-dialog-keyboard spec (should flip green). Then record the push
-   commands in PUSH-READY (web my-build first).
-
-2. **server: apply the solo-use-case code-comment fixes.** The list is in
+1. **server: apply the solo-use-case code-comment fixes.** The list is in
    workspace design/syncplay-solo-code-comments.md (Group.cs, GroupInfoDto,
    GroupUpdateType, GroupMember, ISyncPlayManager, SyncPlayManager + web
    strings). Comment-only. Branch syncplay-solo-comments cut from
    syncplay-group-permissions (same files; do it AFTER that branch settles).
-3. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
+2. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
    in flight (branch in wt-web-perms + permissions-ui.spec.js against its
    own :8097 container). When it reports: fold the branch into web my-build
    AFTER the server syncplay-group-permissions branch is merged into server
    my-build, then rebuild+verify once for both.
 
 ## Done
+- verify: OSD keyboard fix + subtitle live-menu in one rebuild (BACKLOG item
+  1, done 2026-12-08 ~04:10 UTC): osd-dialog-keyboard (d68b337102) merged
+  into web my-build as merge commit 4ac539a469, worktree removed (branch
+  kept as upstream PR candidate). Image jellyfin-mybuild:dev rebuilt
+  (sha256:66505918bbf2, labels server my-build@52fec3953e, web
+  my-build@4ac539a469, packaging my-build@934c14b), container swapped
+  healthy with no probes running. features/subtitles/browser: 7/7 GREEN
+  (live-menu, mid-deletion incl. pinned-404 contract, subtitle-editor).
+  features/syncplay/browser full directory: 18 passed, 3 skipped
+  (env-gated soak/stutter), 0 failed - group-dialog-keyboard.spec.js FLIPPED
+  GREEN (typed "fm abc" lands in the group-name input; no fullscreen, mute
+  or play/pause side effect). PUSH-READY regenerated (web my-build 4ac539a469
+  to push, first in push order).
 - api: remote-control session-command matrix (BACKLOG item 2, done
   2026-12-08): features/sessions/api/remote-control-test.mjs rewritten as the
   full admin-controls-bob matrix (100 asserts, green x5 consecutive runs) -
