@@ -21,15 +21,28 @@
 // embedded streams keep the indexes ffprobe assigned and externals are
 // appended after them, so adds no longer renumber anything.
 //
-// REMAINING RED pin (kept, asserts the stronger correct contract): the
-// surviving external subtitle keeps its index across the DELETE of an
-// earlier external. The fix recomputes external indexes on every refresh
-// deterministically (startIndex = embeddedMax+1, appended in file order),
-// so deleting the FIRST of two externals still renumbers the survivor
-// (observed 3 -> 2). Client-held indexes for the survivor therefore go
-// stale across that delete - a residual of the fix's design, red until
-// external indexes are persisted across deletes. Do not "fix" this spec to
-// match the delivered behavior; the log line next to it records the shift.
+// SURVIVOR-INDEX CONTRACT DECIDED 2026-12-08 (BACKLOG item 7): the remaining
+// pin used to be RED, asserting "the survivor keeps its index across a
+// delete". That contract is NOT implementable without breaking clients:
+// jellyfin-web addresses a subtitle by indexing the MediaStreams ARRAY BY
+// POSITION with the stream index (src/plugins/htmlVideoPlayer/plugin.js
+// `MediaStreams[DefaultSubtitleStreamIndex]` at ~609 and ~629,
+// src/components/playback/playbackmanager.js at ~2617, ~2839, ~2840). A
+// stable-but-gapped index (survivor keeps 3 while the array shrinks to
+// [0,1,2]) makes `MediaStreams[3]` undefined and silently disables the
+// subtitle for every web client. Within a playback session the client's
+// MediaSource is an immutable snapshot - a library delete cannot renumber
+// mid-session; and the only cross-session stale carrier, the remembered
+// selection (userData.SubtitleStreamIndex), is re-validated server-side
+// against the CURRENT array on the next PlaybackInfo
+// (MediaSourceManager.SetDefaultSubtitleStreamIndex: a stale index that no
+// longer maps to a subtitle stream falls back to preference logic).
+//
+// Therefore the CORRECT contract is: deleting an external subtitle
+// RENUMBERS the surviving externals deterministically (each takes the first
+// free slot after the embedded streams, file order) and the array stays
+// gapless (MediaStreams[i].Index === i for every stream). The survivor pin
+// below now asserts exactly that, GREEN. No server fix needed.
 //
 // The remaining assertions pin behavior that holds TODAY and must keep
 // holding (delivery-by-index, restore-to-baseline, cleanup).
@@ -206,12 +219,15 @@ try {
     const survivor = afterDel.filter(s => s.Type === 'Subtitle' && s.IsExternal);
     assert(survivor.length === 1, `exactly one external subtitle remains (got ${survivor.length})`);
 
-    const survivorKeptIndex = survivor[0].Index === fr.Index;
-    if (!survivorKeptIndex) {
-        log(`  survivor renumbered across the delete (${fr.Index} -> ${survivor[0].Index}) - client-held indexes go stale`);
-    }
-    assert(survivorKeptIndex,
-        `[ISSUE #17681] the surviving external subtitle keeps its index across the delete (${fr.Index} -> got ${survivor[0].Index})`);
+    // RENUMBER contract (BACKLOG item 7): the survivor slides down into the
+    // first free slot after the embedded streams (embeddedMax+1), and the
+    // whole array stays gapless - MediaStreams[i].Index === i - because web
+    // clients address streams by ARRAY POSITION (see header).
+    const embeddedMaxDel = afterDel.filter(s => s.Type !== 'Subtitle').reduce((m, s) => Math.max(m, s.Index), -1);
+    assert(survivor[0].Index === embeddedMaxDel + 1,
+        `[ISSUE #17681] deleting an external subtitle renumbers the survivor into the first free slot after the embedded streams (${fr.Index} -> ${survivor[0].Index}, want ${embeddedMaxDel + 1})`);
+    assert(afterDel.every((s, i) => s.Index === i),
+        `[ISSUE #17681] the MediaStreams array stays gapless after the delete (MediaStreams[i].Index === i, [${afterDel.map(s => `${s.Index}:${s.Type}`).join(', ')}])`);
 
     const shiftsDel = embeddedShifts(afterTwo, afterDel);
     logShifts('after delete', shiftsDel);

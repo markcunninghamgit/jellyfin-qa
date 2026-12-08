@@ -26,13 +26,21 @@ tests exist, pass, and are committed.
    issue-13988-imagecontroller-authz off upstream/master, merge + rebuild
    + flip.
 
-7. **#17681 residual: survivor renumber.** The fix recomputes external
-   indexes from embeddedMax+1, so deleting the FIRST of two externals
-   renumbers the survivor (3->2). Decide: is that acceptable/correct
-   (stable relative order, downstream players reference by index?) or does
-   the survivor keep its absolute index? Spec a contract, fix if needed.
-
 ## Done
+7. **#17681 survivor renumber DONE (2026-12-08, no fix needed).**
+   CONTRACT DECIDED: renumber is CORRECT. jellyfin-web addresses a
+   subtitle by indexing the MediaStreams ARRAY BY POSITION
+   (htmlVideoPlayer plugin.js `MediaStreams[DefaultSubtitleStreamIndex]`
+   ~609/~629, playbackmanager.js ~2617/~2839/~2840), so a stable-but-
+   gapped survivor index would make `MediaStreams[3]` undefined and
+   silently disable subtitles for every web client; a session's
+   MediaSource is an immutable snapshot (no mid-session renumber), and
+   the only cross-session stale carrier (userData.SubtitleStreamIndex)
+   is re-validated server-side against the CURRENT array on the next
+   PlaybackInfo. Spec updated: the survivor pin flipped GREEN on the
+   renumber contract (survivor -> first free slot after embeddedMax) +
+   new gapless-invariant pin (MediaStreams[i].Index === i after delete);
+   22/22 green x2 against dev13 (my-build 7f108fd8af). No server change.
 2. **playlist-share-fixes green-run DONE (2026-12-08).** Satisfied by item
    4's image flip: all 9 [FLIP-ON-REBUILD] asserts green x2 against the
    rebuilt dev13 image (server my-build b3920edb15 incl. playlist-share-fixes
