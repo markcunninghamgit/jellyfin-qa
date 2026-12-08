@@ -30,8 +30,20 @@
 // token's value. Unit tests: Jellyfin.Naming.Tests 710 pass incl. 6
 // edition cases.
 //
-// [ISSUE #18750] red pins assert the POST-FIX contract: clean version
-// labels and clean titles. They FAIL on the current image.
+// [ISSUE #18750] red pins asserted the POST-FIX contract: clean version
+// labels and clean titles. FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@e3b20bd175 (fix 1d79856b39 merged):
+// the edition variants' labels are the token values
+// ["Extended","Theatrical"] with no delimiters, and token-carrying
+// files get clean filename-derived titles ("Ed Two"). Verified green
+// x2.
+//
+// Environment note: the container has internet access, so the library
+// is created WITHOUT scanning and its Movie metadata fetchers are
+// restricted to Nfo (POST /Library/VirtualFolders/LibraryOptions)
+// BEFORE the first scan - otherwise online providers stomp the
+// filename-derived titles of the NFO-less edition files (observed
+// live: "Ed Two" fuzzy-matched TMDb's "Casey the Co-Ed 2").
 //
 // Self-cleaning: start-of-run sweep + a finally block removing the
 // throwaway library. All lookups are scoped to the throwaway library
@@ -110,7 +122,14 @@ try {
     fs.copyFileSync(path.join(MEDIA, 'testvideo.mp4'), path.join(dirC, 'Plain Movie.mp4'));
     fs.writeFileSync(path.join(dirC, 'Plain Movie.nfo'), nfo('Plain Movie', 'plain nfo plot', 2012));
 
-    const r = await api(`/Library/VirtualFolders?name=${LIB}&collectionType=movies&paths=${encodeURIComponent(`/cache/${LIB}`)}&refreshLibrary=true`, { method: 'POST', ...admin });
+    // Create WITHOUT scanning first: the container has internet access, and an
+    // unrestricted first scan lets online providers (TMDb) stomp the
+    // filename-derived titles of the NFO-less edition files with arbitrary
+    // search hits (observed live: "Ed Two" fuzzy-matched "Casey the Co-Ed 2").
+    // Restrict the library's Movie metadata fetchers to Nfo BEFORE the scan,
+    // so the token-carrying files keep their filename-derived (token-stripped)
+    // names deterministically.
+    const r = await api(`/Library/VirtualFolders?name=${LIB}&collectionType=movies&paths=${encodeURIComponent(`/cache/${LIB}`)}&refreshLibrary=false`, { method: 'POST', ...admin });
     assert(r.status === 204, `throwaway movies library created (got ${r.status})`);
     let lib = null;
     for (let i = 0; i < 30 && !lib; i++) {
@@ -118,6 +137,12 @@ try {
         lib = ((await api('/Library/VirtualFolders', admin)).data || []).find(v => v.Name === LIB) || null;
     }
     assert(!!lib, `the throwaway library is listed`);
+    const optRes = await api(`/Library/VirtualFolders/LibraryOptions`, {
+        method: 'POST', ...admin,
+        body: { Id: lib.ItemId, LibraryOptions: { EnableRealTimeMonitor: false, TypeOptions: [{ Type: 'Movie', MetadataFetchers: ['Nfo'], ImageFetchers: [] }] } }
+    });
+    assert(optRes.status === 204, `movie metadata fetchers restricted to Nfo (got ${optRes.status})`);
+    await api('/Library/Refresh', { method: 'POST', ...admin });
 
     let movies = [];
     for (let t = 0; t < 24 && movies.length < 3; t++) {

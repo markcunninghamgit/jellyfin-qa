@@ -33,9 +33,11 @@ const { execFileSync } = require('node:child_process');
 // NAME as the prominent line and the series/author (SeriesName) muted below.
 //
 // Pins:
-//   [ISSUE #8486] RED on the current image (post-fix contract): on the folder
-//     page each book card's first (cardText-first) line is the BOOK NAME, not
-//     the folder name "Books". Flips GREEN with the web fix.
+//   [ISSUE #8486] FLIPPED GREEN 2026-12-08 on the dev13 image built from
+//     server my-build@e3b20bd175 + web my-build@9facaf7eb7 (web fix
+//     e37bfc8bf0 merged): on the folder page each book card's first
+//     (cardText-first) line is the BOOK NAME, not the folder name
+//     "Books". Verified green x2 (playwright, chromium).
 //   [REGRESSION #8486] GREEN guards: the library's "Books" tab renders the
 //     book names as card titles (both layouts) - that view already renders
 //     correctly and must keep doing so.
