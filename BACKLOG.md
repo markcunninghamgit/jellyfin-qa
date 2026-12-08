@@ -6,7 +6,15 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **api: remote-control session commands.** The /Sessions/{id}/Playing
+1. **verify: OSD keyboard fix + subtitle live-menu in one rebuild.** When
+   the osd-keyboard subagent lands the group-dialog keyboard fix (branch
+   osd-dialog-keyboard) and the subtitle-finisher gets the browser suite
+   green: merge osd-dialog-keyboard into web my-build, rebuild
+   jellyfin-mybuild:dev (all three sources @ my-build), swap the container,
+   then rerun BOTH features/subtitles/browser (7 tests) AND the new
+   group-dialog-keyboard spec (should flip green). Then record the push
+   commands in PUSH-READY (web my-build first).
+2. **api: remote-control session commands.** The /Sessions/{id}/Playing
    family (Playing, Playing/{Command}, Playing/Seek, Playstate) is what a
    controlling client uses. Probe as admin controlling bob's session: what
    reaches a connected websocket target (features/sessions has the ws
