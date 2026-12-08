@@ -23,12 +23,12 @@ const { playMovie, isPlaying } = require('../../../../lib/browser/helpers.mjs');
 //      fetched keep rendering, a seek still works, the player does not
 //      crash or hang;
 //   2. re-selecting the dead track from the still-open (stale) OSD menu
-//      re-fetches the delivery URL -> 404. The OBSERVED failure handling is
-//      asserted precisely: htmlVideoPlayer renderTracksEvents' fetch chain
-//      has NO .catch (plugin.js:1674), so the 404 surfaces as an unhandled
-//      promise rejection and the track silently dies - a product bug pinned
-//      here ([PINNED-BUG]); when the web adds a handled failure the
-//      re-fetch assertions below flip (see BACKLOG finding).
+//      re-fetches the delivery URL -> 404. The failure handling is asserted
+//      precisely: originally the 404 surfaced as an unhandled promise
+//      rejection and the track silently died ([PINNED-BUG], now FIXED by the
+//      web subtitle-track-errors branch): the fetch chain now has a .catch
+//      that disables the track, keeps playback running and toasts the error.
+//      The [FIXED] block below pins that contract.
 //   3. a fresh playback session started after the delete no longer lists
 //      the track (the subtitle button hides with zero streams).
 //
@@ -86,6 +86,10 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
             });
             const pageErrors = [];
             page.on('pageerror', (e) => pageErrors.push(String(e)));
+            const consoleErrors = [];
+            page.on('console', (m) => {
+                if (m.type() === 'error') consoleErrors.push(m.text());
+            });
 
             await login(page, 'admin', process.env.TEST_ADMIN_PW || 'adminadmin');
             await page.evaluate(() => {
@@ -164,31 +168,40 @@ test('mid-playback delete keeps cached cues rendering, survives a seek, and the 
                     { timeout: 20_000 })
                 .toBeGreaterThan(0);
 
-            // [PINNED-BUG] OBSERVED handling of the 404: the fetch chain in
-            // htmlVideoPlayer.renderTracksEvents (plugin.js:1674) has no
-            // .catch, so the failure surfaces as an unhandled promise
-            // rejection and the track dies silently - no toast, no dialog,
-            // cues gone even inside a cue window. A fixed web must surface a
-            // HANDLED failure; these assertions flip when it does.
-            await expect
-                .poll(async () => await page.evaluate(() => window.__qaUnhandled.length), { timeout: 15_000 })
-                .toBeGreaterThan(0);
-            const rejections = await page.evaluate(() => window.__qaUnhandled);
-            // the player did NOT crash or hang: video still plays
-            await expect.poll(async () => await isPlaying(page), { timeout: 15_000 }).toBe(true);
-            // nothing was surfaced to the user (the "silent" in silent death)
+            // [FIXED] The 404 is now HANDLED (web fix 5813f98efa,
+            // subtitle-track-errors branch, shipped in my-build 9fda36ea87):
+            // renderTracksEvents' fetch chain has a .catch that disables the
+            // half-initialized track, keeps playback running, and toasts the
+            // generic error. Assert the fixed contract precisely - this block
+            // was [PINNED-BUG] asserting the silent-death behavior and flipped
+            // when the fix shipped.
+            // a) NO unhandled promise rejection (the .catch is load-bearing)
             await new Promise(r => setTimeout(r, 2000));
-            await expect(page.locator('.toast')).toHaveCount(0);
-            // the track is dead: seek into a cue window renders nothing
+            expect(await page.evaluate(() => window.__qaUnhandled.length)).toBe(0);
+            // b) the failure was handled by OUR catch: its console.error is on the page
+            expect(pageErrors.length).toBe(0);
+            expect(consoleErrors.some(m => m.includes('error loading subtitle track'))).toBe(true);
+            // c) the user is told: the error toast is shown
+            await expect
+                .poll(async () => await page.locator('.toastVisible').count(), { timeout: 10_000 })
+                .toBeGreaterThan(0);
+            // d) the player did NOT crash or hang: video still plays
+            await expect.poll(async () => await isPlaying(page), { timeout: 15_000 }).toBe(true);
+            // e) the track was DISABLED explicitly (not left half-initialized):
+            //    no showing tracks and a disabled mode on the track list
+            const fixedState = await textTrackState(page);
+            expect(fixedState.cueCount).toBe(0);
+            expect(fixedState.modes).toContain('disabled');
+            // f) a seek into a cue window renders nothing (the dead track is off)
             await seekTo(page, 65); // inside window [64,70] = cue 9
             await new Promise(r => setTimeout(r, 3000));
             const deadState = await textTrackState(page);
             expect((deadState?.activeText || []).join('|')).not.toContain('QA-MIDDEL-CUE-');
 
-            // Evidence for the BACKLOG finding (pinned bug).
+            // Evidence for the FIXED behavior.
             console.log('QA mid-deletion evidence:', JSON.stringify({
                 deliveryFetches,
-                rejections,
+                consoleErrors,
                 pageErrors
             }, null, 2));
         } finally {

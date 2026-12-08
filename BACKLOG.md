@@ -20,17 +20,15 @@ tests exist, pass, and are committed.
    harness), what happens with no target websocket (does the command land
    on session state anyway?), and whether bob can control admin's session
    (authz). Pin like the authz/quickconnect matrices.
-3. **verify: mid-deletion [PINNED-BUG] assertions flip green after the image
-   swap.** The web fix is DONE on subtitle-track-errors (5813f98efa, PR
-   candidate, merged to web my-build 9fda36ea87): htmlVideoPlayer's fetch
-   chain got its .catch, a toast shows, the dead track drops to Off. The
-   pinned assertions in features/subtitles/browser/specs/mid-deletion.spec.js
-   stay RED until the rebuilt image (in progress: jellyfin-mybuild:dev from
-   server my-build@52fec3953e + web my-build@9fda36ea87) is swapped in and
-   the suite reruns. After the flip, delete this item's [PINNED-BUG] markers
-   and record the green run here.
 
 ## Done
+- verify: mid-deletion [PINNED-BUG] flip (BACKLOG item 3, done 2026-12-08
+  ~01:35): image jellyfin-mybuild:dev rebuilt (server my-build@52fec3953e,
+  web my-build@9fda36ea87 incl. subtitle-track-errors 5813f98efa), container
+  swapped, full features/subtitles/browser suite 5/5 GREEN. The spec's
+  pinned block now asserts the FIXED contract: no unhandled rejection, the
+  fix's own console.error on the page, the error toast visible, the dead
+  track explicitly mode=disabled, playback alive, seek renders nothing.
 - api: Quick Connect state machine (BACKLOG item 2, done 2026-12-08):
   features/quickconnect/api/quickconnect-test.mjs - 16 checks green. Full
   TV flow pinned: anonymous-device Initiate (token NOT required - the TV is
