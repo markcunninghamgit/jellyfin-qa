@@ -19,11 +19,11 @@
 // GREEN pins: the image routes themselves behave correctly (upload 204 +
 // PrimaryImageTag set; delete 204 + tag cleared; authz enforced), the
 // contrast publisher still works, and the socket plumbing works.
-// RED pins ([ISSUE #18387]) pin the post-fix contract: a "UserUpdated"
-// message carrying the changed user's Id must arrive on the user's
-// websocket after EACH profile-image operation (upload and delete).
-// They flip GREEN once the fix image (publishing UserUpdatedEventArgs in
-// the profile-image paths) is built and swapped in.
+// RED pins ([ISSUE #18387]) FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@50e0fa3f88 (fix 0c5a190e3f merged as
+// 50e0fa3f88): a "UserUpdated" message carrying the changed user's Id
+// arrives on the user's websocket after EACH profile-image operation
+// (upload and delete). Verified x2.
 //
 // Fix: branch issue-18387-user-updated-ws @ 0c5a190e3f - publish
 // UserUpdatedEventArgs in UserManager.ClearProfileImageAsync (delete +
