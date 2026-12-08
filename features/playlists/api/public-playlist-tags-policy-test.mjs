@@ -22,9 +22,12 @@
 // under the policy (the consistent half of the contract); the owner's
 // own playlists stay listed under the policy; cleanup restores
 // everything.
-// RED pins [ISSUE #18319] flip GREEN when the fix image ships:
-//   1. the public playlist stays in C's playlist listing under the policy,
-//   2. a playlist SHARED with C stays in the listing under the policy.
+// RED pins [ISSUE #18319] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@134178cdfb (fix 8ceb7aa034 merged): the
+// public playlist stays in C's playlist listing under the AllowedTags
+// policy, and a playlist SHARED with C stays in the listing too - the
+// listing now matches the by-id read (Playlist.IsVisible parity).
+// Verified green x2 consecutive.
 //
 // Fix: branch issue-18319-playlist-tags-policy @ 8ceb7aa034 - the
 // IncludeInheritedTags filter's playlist exemption mirrors

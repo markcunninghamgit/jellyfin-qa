@@ -26,9 +26,14 @@
 // GREEN pins: the crafted movie scans, the actor credit creates a
 // person item, the collection is created, adding the MOVIE works
 // (204, listed, ChildCount 1), and cleanup restores everything.
-// RED pins [ISSUE #18539] flip GREEN when the fix image ships:
-//   1. adding the PERSON id leaves ChildCount unchanged,
-//   2. a MIXED [movie, person] payload adds only the movie.
+// RED pins [ISSUE #18539] FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@134178cdfb + web my-build@5130575b20 (fixes
+// 48bb9a7e30 server guard + c34370131b web root cause merged): adding
+// the PERSON id leaves ChildCount unchanged (person ignored with a
+// warning), and a MIXED [movie, person] payload adds only the movie.
+// Verified green x2 consecutive (the first post-swap run hit a
+// scan-setup failure that was a container-mount mixup on the swap, not
+// a server regression - clean on the corrected container).
 //
 // Fixes: server branch issue-18539-collection-person-guard @
 // 48bb9a7e30 (CollectionManager.AddToCollectionAsync skips Person ids
