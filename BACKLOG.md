@@ -17,6 +17,13 @@ tests exist, pass, and are committed.
   6 files comment-only, dotnet build 0 analyzer errors. Item 9 (web strings)
   moves to the P5 web branch's scope.
 
+2. **upstream-issue hunting pipeline (standing directive).** Harvest open
+   bug issues from jellyfin/jellyfin + jellyfin/jellyfin-web, triage into
+   repro candidates for our harness, then per-issue: probe -> spec (pin
+   actual behavior; if the bug reproduces, FIX-THROUGH: fix on the right
+   base + PR-candidate branch + spec flips green) -> commit. Queue lives in
+   workspace design/upstream-issues-triage.md; work the ranked list top-down.
+
 ## Done
 - verify: OSD keyboard fix + subtitle live-menu in one rebuild (BACKLOG item
   1, done 2026-12-08 ~04:10 UTC): osd-dialog-keyboard (d68b337102) merged
