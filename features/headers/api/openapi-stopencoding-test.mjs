@@ -19,9 +19,11 @@
 // OpenAPI document is served and sane (documented routes like /Items are
 // present), and the internal hls routes STAY hidden (the fix must not
 // un-hide them).
-// RED pins ([ISSUE #18652], post-fix contract): "/Videos/ActiveEncodings"
-// appears in the document's paths with a `delete` operation - RED until
-// the fix image is rebuilt.
+// RED pins ([ISSUE #18652]) FLIPPED GREEN 2026-12-08 on the dev13
+// image built from server my-build@c8390cf152 (fix 801e50de14 merged as
+// c8390cf152): "/Videos/ActiveEncodings" appears in the document's
+// paths with a `delete` operation, and the internal hls routes STAY
+// hidden. Verified x2.
 //
 // Fix: branch issue-18652-stopencoding-openapi - drop the controller-wide
 // IgnoreApi and hide the three internal legacy segment/playlist getters

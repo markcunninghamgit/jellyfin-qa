@@ -20,10 +20,11 @@
 //   - the passwordless NON-admin can log in with an empty password (feature);
 //   - changing an existing admin's password to empty is rejected (400) -
 //     the guard the issue cites as already present.
-// RED pins ([ISSUE #12927], post-fix contract, flip GREEN when the fix
-// ships): promoting a passwordless user to IsAdministrator must be
-// REJECTED (400), must not change the stored policy, and the user's
-// empty-password session must stay a NON-admin session.
+// RED pins ([ISSUE #12927]) FLIPPED GREEN 2026-12-08 on the dev13
+// image built from server my-build@c8390cf152 (fix 62633e039d merged as
+// 714fa88707): promoting a passwordless user to IsAdministrator is
+// REJECTED (400), the stored policy is unchanged, and the user's
+// empty-password session stays a NON-admin session. Verified x2.
 //
 // Fix: branch issue-12927-admin-empty-password - UserManager.UpdatePolicyAsync
 // mirrors the ChangePassword guard (ArgumentException when
