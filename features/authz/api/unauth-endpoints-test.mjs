@@ -23,13 +23,18 @@
 //     already embeds ?ApiKey= (StreamInfo.cs:1280-1285), so gating them
 //     breaks no compliant client - pinned by the ApiKey row below.
 //   - #13988 raw image GETs: NO [Authorize] on any raw-image read on
-//     upstream/master (ImageController.cs GetItemImage and siblings) ->
-//     STILL RED: the merged issue-13991 fix branch gates only the
-//     attachment + subtitle stream endpoints, NOT ImageController; these
-//     two pins stay red-by-design until a #13988 branch lands (the
-//     raw-image fix needs the coordinated client auth mechanism the issue
-//     itself calls for - web loads images via plain <img> with no
-//     credentials). The remote-image half of this issue IS fixed:
+//     upstream/master (ImageController.cs GetItemImage and siblings).
+//     FIX LANDED 2026-12-08: branch issue-13988-imagecontroller-authz
+//     (commit ff23a17055, cut from upstream/master b872d730308) adds
+//     [Authorize] to the item + by-name image reads (Users/{id}/Images,
+//     /UserImage and Branding/Splashscreen stay public - login-screen
+//     contract). The deployed dev13 image predates that branch, so the
+//     two anon pins stay red [FLIP-ON-REBUILD] until the final rebuild;
+//     the bob rows were re-pinned to carry his token (the old bare
+//     fetches only worked through the very bug being fixed). The
+//     raw-image client still needs the coordinated client auth mechanism
+//     the issue itself calls for - web loads images via plain <img> with
+//     no credentials. The remote-image half of this issue IS fixed:
 //     RemoteImageController endpoints are all [Authorize] (pinned green as
 //     control).
 //   - #13982 auth/user-id decoupling: substantially FIXED upstream via
@@ -40,8 +45,9 @@
 // (anonymous must be rejected with 401). On the jellyfin-mybuild:dev13 image
 // (server my-build@b3920edb15) the #13983/#13985 pins are GREEN (flipped
 // 2026-12-08); only the two #13988 raw-image pins remain red-by-design
-// (their fix is not in this line), so the spec still exits non-zero until a
-// #13988 branch lands. Green rows must pass today AND after the fix.
+// (their fix, issue-13988-imagecontroller-authz@ff23a17055, is not in the
+// deployed line yet), so the spec still exits non-zero until the final
+// rebuild [FLIP-ON-REBUILD]. Green rows must pass today AND after the fix.
 //
 // Self-cleaning: the one external subtitle uploaded to testvideo is deleted
 // and the flipped SaveSubtitlesWithMedia library option is restored before
@@ -142,22 +148,28 @@ assert(attBob.status === 404,
 checked += 2;
 
 // [ISSUE #13988] raw image GETs have no [Authorize] (ImageController.cs).
-// Today anonymous really downloads the item's Primary JPEG.
+// Today anonymous really downloads the item's Primary JPEG. The fix
+// branch issue-13988-imagecontroller-authz (ff23a17055) gates these
+// endpoints; the anon pins below stay red until the rebuild
+// [FLIP-ON-REBUILD]. The bob rows now send his token: the pre-fix bare
+// fetches only worked through the very bug being fixed.
 const imgAnon = await fetch(`${BASE}/Items/${TV}/Images/Primary`);
 const imgAnonBytes = imgAnon.ok ? (await imgAnon.arrayBuffer()).byteLength : 0;
 assert(imgAnon.status === 401,
-    `[ISSUE #13988] raw item image rejects anonymous (got ${imgAnon.status} + ${imgAnonBytes} bytes of image data)`);
-const imgBob = await fetch(`${BASE}/Items/${TV}/Images/Primary`);
+    `[ISSUE #13988] raw item image rejects anonymous (got ${imgAnon.status} + ${imgAnonBytes} bytes of image data) [FLIP-ON-REBUILD]`);
+const imgBob = await fetch(`${BASE}/Items/${TV}/Images/Primary`, {
+    headers: { Authorization: `MediaBrowser Token="${B.token}"` } });
 assert(imgBob.status === 200,
-    `raw item image stays readable for authenticated users (bob got ${imgBob.status})`);
+    `raw item image stays readable for authenticated users (bob got ${imgBob.status}) [FLIP-ON-REBUILD]`);
 // By-name image endpoints (Genres/...) carry the same missing gate; the
 // handler answers "does not have an image of type" instead of 401.
 const genreAnon = await fetch(`${BASE}/Genres/Movies/Images/Primary`);
 assert(genreAnon.status === 401,
-    `[ISSUE #13988] by-name image endpoint rejects anonymous (got ${genreAnon.status}: handler ran without any auth)`);
-const genreBob = await fetch(`${BASE}/Genres/Movies/Images/Primary`);
+    `[ISSUE #13988] by-name image endpoint rejects anonymous (got ${genreAnon.status}: handler ran without any auth) [FLIP-ON-REBUILD]`);
+const genreBob = await fetch(`${BASE}/Genres/Movies/Images/Primary`, {
+    headers: { Authorization: `MediaBrowser Token="${B.token}"` } });
 assert(genreBob.status === 404,
-    `by-name image endpoint stays reachable for authenticated users (bob got ${genreBob.status})`);
+    `by-name image endpoint stays reachable for authenticated users (bob got ${genreBob.status}) [FLIP-ON-REBUILD]`);
 checked += 4;
 
 // ------------------------- subtitle stream pins (#13985) -------------------
