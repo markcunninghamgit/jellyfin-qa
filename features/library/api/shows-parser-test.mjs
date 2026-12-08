@@ -29,8 +29,16 @@
 //    IsSeriesFolder checked VideoResolver.IsVideoFile on the SERIES
 //    FOLDER PATH instead of the child file's full name.
 //
-// RED pins ([ISSUE ...]) pin the post-fix contracts per row; they flip
-// GREEN when the fix image ships. GREEN pins: both throwaway libraries
+// RED pins ([ISSUE ...]) FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@07698c7870 (fix 418be62caf merged): all 4
+// cluster rows green - [#18379] "02 - Spanish 101.mkv" is episode 2 of
+// Season 1; [#18792] the channel-id folder's two videos are two
+// separate episodes with no inherited numbers; [#18522] the A-Team
+// season folder does not spawn a duplicate season; [#18793] the mixed
+// library detects "Some Show" as a series with both episodes. Verified
+// green x3 consecutive (the first post-swap run hit a cold-scan
+// linkage lag - Sundefined/Eundefined - clean on every rerun).
+// GREEN pins: both throwaway libraries
 // are created and scanned, the series items exist, and cleanup removes
 // everything (both virtual folders + the staged media dirs + item
 // rows; the Movies library is never touched - the staged trees live
