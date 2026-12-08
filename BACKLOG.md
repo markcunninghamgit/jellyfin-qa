@@ -13,13 +13,6 @@ tests exist, pass, and are committed.
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-5. **merge issue-12999 + rebuild + flip its 7 pins + full battery.** Merge
-   issue-12999-apikey-playlists @ a4babc9b48 into server my-build, rebuild
-   dev13, flip the 7 [ISSUE #12999] pins in
-   features/library/api/apikey-playlist-test.mjs, rerun the FULL API battery
-   on the final image (incl. resume-limit #18369 guard) and append results
-   to design/phase3-verification.md, regenerate PUSH-READY.
-
 6. **#13988 residual: raw-image anon endpoints.** Extend the unauth fix to
    ImageController (the 13991 branch gated only attachment + subtitle
    stream endpoints); the 2 red pins in the authz spec then flip. Cut
@@ -27,6 +20,16 @@ tests exist, pass, and are committed.
    + flip.
 
 ## Done
+5. **DONE (2026-12-08)** merge issue-12999 + rebuild + flip its 7 pins + full battery.** Merge
+   issue-12999-apikey-playlists @ a4babc9b48 into server my-build, rebuild
+   dev13, flip the 7 [ISSUE #12999] pins in
+   features/library/api/apikey-playlist-test.mjs, rerun the FULL API battery
+   on the final image (incl. resume-limit #18369 guard) and append results
+   to design/phase3-verification.md, regenerate PUSH-READY.
+   Update: merge-regression vs playlist-share-fixes found by the flip specs
+   and fixed on the line (b53a0ddc45); #12999 pins 7/7 GREEN x2; full
+   battery 23/25 (residuals = items 6-7 only). Image f0f52e1bc8ce.
+
 7. **#17681 survivor renumber DONE (2026-12-08, no fix needed).**
    CONTRACT DECIDED: renumber is CORRECT. jellyfin-web addresses a
    subtitle by indexing the MediaStreams ARRAY BY POSITION
