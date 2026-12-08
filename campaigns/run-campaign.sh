@@ -21,7 +21,7 @@
 #   ANDROID_E2E  1 = run the android e2e round trip (login->browse->play->
 #                  stop) as a one-shot beat; boots the emulator headless if
 #                  no device. Mutually exclusive with ANDROID=1 (same app).
-#   IMAGE_TAG    server image tag to pin in the campaign meta (default jellyfin-syncplay:dev)
+#   IMAGE_TAG    server image tag to pin in the campaign meta (default jellyfin-mybuild:dev)
 #
 # Campaign output: campaigns/runs/<name>-<ts>/ inside the repo (gitignored;
 # contains random passwords). Override with CAMPAIGNS_DIR. The cloudflare
@@ -43,7 +43,7 @@ MOVIE=${MOVIE:-longvideo}
 ANDROID=${ANDROID:-0}
 ANDROID_E2E=${ANDROID_E2E:-0}
 THROTTLE_USER=${THROTTLE_USER-}
-IMAGE_TAG=${IMAGE_TAG:-jellyfin-syncplay:dev}
+IMAGE_TAG=${IMAGE_TAG:-jellyfin-mybuild:dev}
 BASE=${BASE:-http://localhost:8096}
 
 TS=$(date +%Y%m%d-%H%M%S)
