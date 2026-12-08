@@ -1,6 +1,12 @@
 // Upstream issue jellyfin#18081: "Multi-episode files are merged as
 // alternate versions of their first episode" (W5-1, wave 5) -
-// REPRODUCED on the 13.0 line, RED pin pending the fix image.
+// REPRODUCED on the 13.0 line; FLIPPED GREEN 2026-12-08 on the dev13
+// image built from server my-build@ecb6c0ec36 (fix 1bee7e12f2 merged):
+// the range file resolves as its OWN episode item (2 items, no merged
+// sources), so episode 2 stays reachable, while true re-encodes of
+// the same range still group (control). Verified green x2. Note: the
+// original red-pin condition asserted the merged state (inverted); it
+// was corrected to the fixed contract when flipping.
 //
 // A season folder holding BOTH a single-episode file starting on
 // episode 1 ("Show S01E01.mp4") AND a multi-episode file starting on
@@ -97,10 +103,11 @@ try {
     }
     assert(eps.length >= 1, `the scan resolves episode items (got ${eps.length})`);
 
-    // ---------------- row 1 (THE BUG): the range file must NOT merge
+    // ---------------- row 1 (THE FIX): the range file must NOT merge
     const withSources = eps.filter(e => (e.MediaSources || []).length > 1);
-    assert(eps.length === 1 && withSources.length === 1,
-        `[ISSUE #18081] the multi-episode file is MERGED as an alternate version of S01E01: ${eps.length} episode item(s), the primary carrying ${((eps[0]?.MediaSources || []).length)} media sources ([${(eps[0]?.MediaSources || []).map(s => s.Name).join(', ')}]) - want the range file as its OWN episode item so episode 2 stays reachable; flips GREEN when the fix image ships`);
+    const rangeItem = eps.find(e => (e.Path || '').includes('S01E01-E02'));
+    assert(eps.length === 2 && withSources.length === 0 && !!rangeItem,
+        `[ISSUE #18081] the multi-episode file must be its OWN episode item so episode 2 stays reachable (got ${eps.length} episode item(s), ${withSources.length} carrying merged sources, range item present: ${!!rangeItem}; a merge back into S01E01 would swallow episode 2)`);
 
     // --------- control: true re-encodes of the SAME range still group
     const rangeDir = path.join(CACHE, LIB, `${SHOW} Range`, 'Season 01');
