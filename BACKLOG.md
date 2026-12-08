@@ -6,7 +6,16 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **api: playlists + play-queue coverage.** The /Playlists CRUD family and
+1. **REBASE PROJECT (user directive, top priority): move all forks onto
+   latest upstream master.** Phase 1: survey (rebase-survey agent) -
+   per-repo inventory of our commits, already-fixed-upstream analysis
+   (drop those), conflict forecast, per-repo work orders into
+   design/upstream-rebase-plan.md. Phase 2: per-repo rebase agents
+   (server, web, android, packaging) in worktrees - never rewrite
+   existing branches; archive old my-build lines; recreate my-build on
+   the new base; build + run the relevant jellyfin-qa suites green.
+   Phase 3: new GHCR image line + PUSH-READY for the user.
+2. **api: playlists + play-queue coverage.** The /Playlists CRUD family and
    the instant mix / PlayQueue endpoints have no jellyfin-qa coverage.
    Probe as admin on testvideo: create/annotate/delete a playlist, add/remove
    items, and the authz cells (bob's access to admin's playlist, anon).
