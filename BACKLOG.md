@@ -27,12 +27,6 @@ tests exist, pass, and are committed.
    the STRONG criteria into a wave-4 shortlist, then run the per-issue
    pipeline top-down (probe -> spec -> fix-through -> TRIAGED line).
 
-3c. **PR descriptions for waves 2-4 branches.** ~18 upstream PR candidates
-   exist (issue-fix branches, server + web), none with a drafted
-   description. Write prs/NN-*.md files in the workspace repo (existing
-   prs/01-09 are the format): problem, approach, test evidence pointers
-   into jellyfin-qa specs + campaign results. Commit.
-
 3d. **Wave-5 prep: deferred-pool triage needs expanded fixtures.** The
    remaining 188-issue deferred pool mostly needs Shows/Music/Books
    libraries and NFO/provider-metadata fixtures the harness lacks. Build
@@ -41,6 +35,15 @@ tests exist, pass, and are committed.
    candidates and start the wave-5 pipeline.
 
 ## Done
+3c. **DONE (2026-12-08) PR descriptions for waves 2-4 branches.** ~18 upstream PR candidates
+   exist (issue-fix branches, server + web), none with a drafted
+   description. Write prs/NN-*.md files in the workspace repo (existing
+   prs/01-09 are the format): problem, approach, test evidence pointers
+   into jellyfin-qa specs + campaign results. Commit.
+   Done: prs/17-42 (26 entries: 22 server + 3 web + 13988 entry with
+   prerequisite) + README P1-P16 summary + 17-42 index + merge-order
+   notes. Workspace 02766cbd.
+
 6. **DONE (2026-12-08) #13988 residual: raw-image anon endpoints.** Extend the unauth fix to
    ImageController (the 13991 branch gated only attachment + subtitle
    stream endpoints); the 2 red pins in the authz spec then flip. Cut
