@@ -6,22 +6,6 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-2. **playlist-share-fixes green-run (fix agent handoff, 2026-12-08).** The
-   three pinned playlist share-model bugs are fixed on jellyfin-contrib
-   branch playlist-share-fixes (worktree wt-playlist-bugs, off
-   upstream/master: 2bee1354a4 removal no-op, 4d3f0182f3 grant NRE/owner
-   context, e9d1404328 share-wipe race; verified 15/15 against a live
-   server built from the worktree). Follow-up: when the new server line /
-   image exists (rebase project), build an image from the branch (or its
-   successor) and run features/playlists/api/playlists-test.mjs to
-   confirm the 9 [FLIP-ON-REBUILD] asserts flip green. Until then the
-   spec is intentionally RED on those 9 asserts against the v12.4 image.
-
-- server: solo-use-case code-comment fixes (BACKLOG item 2, done 2026-12-08):
-  syncplay-solo-comments @ 623d0ce4be (off syncplay-group-permissions),
-  6 files comment-only, dotnet build 0 analyzer errors. Item 9 (web strings)
-  moves to the P5 web branch's scope.
-
 3. **upstream-issue hunting pipeline (standing directive).** Harvest open
    bug issues from jellyfin/jellyfin + jellyfin/jellyfin-web, triage into
    repro candidates for our harness, then per-issue: probe -> spec (pin
@@ -29,20 +13,44 @@ tests exist, pass, and are committed.
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-4. **merge DONE; image flip IN PROGRESS (rebuild-verify agent).** All 5 issue-fix branches
-   merged into server my-build @ b3920edb15 (parent 2a9b37fcf4), no
-   conflicts, dotnet build gate 0 errors after every merge (211 warnings =
-   constant pre-existing). Remaining: after phase3 browser suites finish,
-   rebuild dev13 image from server my-build b3920edb15, restart container,
-   rerun the red-pinned specs ([ISSUE #NNNN] pins + playlist
-   [FLIP-ON-REBUILD] asserts + subtitle-attachment fetch sanity, since
-   issue-13991 adds API-key params to attachment DeliveryUrls), confirm
-   flips green. Also rerun the API battery once on the rebuilt image
-   (incl. the new resume-limit-test.mjs [#18369] regression guard,
-   jellyfin-qa b76ac6b) and append the results to
-   design/phase3-verification.md. Then PUSH-READY carries the whole new line.
+5. **merge issue-12999 + rebuild + flip its 7 pins + full battery.** Merge
+   issue-12999-apikey-playlists @ a4babc9b48 into server my-build, rebuild
+   dev13, flip the 7 [ISSUE #12999] pins in
+   features/library/api/apikey-playlist-test.mjs, rerun the FULL API battery
+   on the final image (incl. resume-limit #18369 guard) and append results
+   to design/phase3-verification.md, regenerate PUSH-READY.
+
+6. **#13988 residual: raw-image anon endpoints.** Extend the unauth fix to
+   ImageController (the 13991 branch gated only attachment + subtitle
+   stream endpoints); the 2 red pins in the authz spec then flip. Cut
+   issue-13988-imagecontroller-authz off upstream/master, merge + rebuild
+   + flip.
+
+7. **#17681 residual: survivor renumber.** The fix recomputes external
+   indexes from embeddedMax+1, so deleting the FIRST of two externals
+   renumbers the survivor (3->2). Decide: is that acceptable/correct
+   (stable relative order, downstream players reference by index?) or does
+   the survivor keep its absolute index? Spec a contract, fix if needed.
 
 ## Done
+2. **playlist-share-fixes green-run DONE (2026-12-08).** Satisfied by item
+   4's image flip: all 9 [FLIP-ON-REBUILD] asserts green x2 against the
+   rebuilt dev13 image (server my-build b3920edb15 incl. playlist-share-fixes
+   e9d1404328), incl. owner-DELETE re-pinned 204->404. Specs @ jellyfin-qa
+   3018549.
+
+4. **merge + image flip DONE (2026-12-08, rebuild-verify agent).** Image
+   jellyfin-mybuild:dev13 sha256:651afa9d50cb (server my-build@b3920edb15,
+   web 4e86be3846, packaging faad124) swapped healthy on :8097. Flips GREEN:
+   #18787 x3, #18604, playlist FLIP x9 (owner-DELETE re-pinned 204->404),
+   #13983/#13985 (bob's read moved to token auth), #13991 attachment
+   ApiKey DeliveryUrl 200 credential-less / bare 401. Regression sweep:
+   subtitles/api + authz/api green (Stream.srt anon re-pinned 401).
+   Specs @ jellyfin-qa 3018549. STILL RED BY DESIGN (documented residuals):
+   2x #13988 raw-image anon pins (13991 branch does not gate ImageController)
+   + #17681 survivor-index pin (deleting first of two externals renumbers
+   the survivor).
+
 1. **REBASE PROJECT DONE (2026-12-08).** All forks on latest upstream
    master (server my-build b3920edb15 contains upstream b872d73030, web
    4e86be3846 contains e249c5fc2c, android on master tip, packaging
@@ -154,7 +162,6 @@ tests exist, pass, and are committed.
   d5027cb03b), spec tab-handover-position.spec.js verified GREEN on the
   rebuilt+swapped image.
 
-
 - waiting-strip-stuck trend 8 -> 15 -> 31 (TABSDET 1/3/4): RESOLVED as
   observer over-counting, NOT a product bug. Reconstructed every
   waiting-strip window from all three events.jsonl: the strip was visible
@@ -235,7 +242,6 @@ tests exist, pass, and are committed.
   now passes the creating session to GetInfo, so the New response reports
   IsMember=true and marks the creator IsSelf (spec assertions in
   features/syncplay/api/syncplay-test.mjs flip green on the rebuilt image).
-
 
 - headers-double: Envoy edge (EDGE_IMPL=envoy) - Cloudflare's idle ws
   disconnect now modeled (envoy matrix 36/36, caddy fallback 37/37).
