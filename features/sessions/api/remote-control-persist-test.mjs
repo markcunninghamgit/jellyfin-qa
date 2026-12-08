@@ -28,10 +28,10 @@
 // permissioned non-admin (authz 204, command delivery, target playback
 // reporting, follow-up commands, own session listed, admin contrast
 // row), and cleanup restores everything.
-// RED pin ([ISSUE #18286]) pins the post-fix contract: the controlled
-// session MUST appear in the controller's Sessions broadcast, so the
-// client-side connection can persist. Flips GREEN when the fix image
-// ships.
+// RED pin ([ISSUE #18286]) FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from server my-build@a8e407e4cd (fix bb78780e2c): the controlled
+// session appears in the controller's Sessions broadcast, so the
+// client-side connection can persist. Verified x2.
 //
 // Fix: branch issue-18286-rc-sessions-broadcast @ bb78780e2c - in
 // SessionInfoWebSocketListener.GetDataToSendForConnection, skip the

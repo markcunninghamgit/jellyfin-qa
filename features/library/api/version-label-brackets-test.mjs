@@ -21,11 +21,12 @@
 //
 // THE CONTRACT pinned here (deliberately narrow - the fix must not
 // overstrip):
-//   - [ISSUE #18306] RED until the fix ships: when the common prefix
-//     ends at a token boundary the versions share (trailing space) and a
-//     version continues with a version delimiter right after the
-//     divergence point, cut at that boundary: the bracket case must
-//     shorten to "480p" / "[Fullscreen] - 480p".
+//   - [ISSUE #18306] FLIPPED GREEN 2026-12-08 on the dev13 image built
+//     from server my-build@a8e407e4cd (fix 3be5652693): when the common
+//     prefix ends at a token boundary the versions share (trailing space)
+//     and a version continues with a version delimiter right after the
+//     divergence point, the cut happens at that boundary - the bracket
+//     case shortens to "480p" / "[Fullscreen] - 480p". Verified x2.
 //   - GREEN before AND after: the no-bracket control case shortens
 //     ("1080p" / "Extended Version - 1080p").
 //   - GREEN before AND after (documented design, must not regress): a
