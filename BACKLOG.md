@@ -12,13 +12,36 @@ tests exist, pass, and are committed.
    name/value bound to its own row, "Connect" stays reachable in the bounded
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI).
-2. **browser spec: issue-3 mid-playback subtitle deletion** (from the
-   subtitle triage). Play testvideo with an uploaded external sub, delete
-   from a second session: cues keep rendering, seek survives, re-select hits
-   the 404 delivery route with a HANDLED failure, fresh sessions stop
-   listing the track. MUST NOT run while a campaign holds the server.
+2. **web product bug (found by the mid-deletion spec): re-fetching a deleted
+   subtitle track dies silently as an unhandled promise rejection.** With a
+   track deleted mid-playback, re-selecting it from the (stale) OSD menu
+   re-fetches the delivery URL -> the server's fixed 404 (was 500), but
+   `htmlVideoPlayer.renderTracksEvents`'s fetch chain
+   (src/plugins/htmlVideoPlayer/plugin.js:1674, same shape in
+   `renderSubtitlesWithCustomElement` ~1553) has NO `.catch`: the 404 throws
+   inside `fetchSubtitles` and surfaces as an unhandled promise rejection
+   (`Error: [object Response]`, captured both as in-page `unhandledrejection`
+   and Playwright `pageerror`), no toast/dialog ever shows, and the track is
+   silently dead (seeking into a cue window renders nothing). Player does NOT
+   crash/hang - video keeps playing. The stale OSD menu keeps offering the
+   dead entry because the player caches its media source and no push reaches
+   playback (SubtitleChanged is only consumed by the subtitle editor). Fix:
+   catch the fetch failure in the html player, surface a toast ("Subtitle
+   track unavailable"), keep the previous track or drop to Off explicitly.
+   Pinned precisely (with console evidence) in
+   features/subtitles/browser/specs/mid-deletion.spec.js - the [PINNED-BUG]
+   assertions flip when the web fix ships.
 
 ## Done
+- browser spec: issue-3 mid-playback subtitle deletion (BACKLOG item 2):
+  mid-deletion.spec.js PASS in the full features/subtitles/browser suite
+  (5/5) - cues already fetched keep rendering after a second-session delete,
+  a seek still works and lands on the exact cached cue, the re-fetch hits
+  the fixed 404 (asserted precisely with the observed handling, see the new
+  open web-bug item above), and a fresh session's OSD offers no subtitle
+  menu (button hidden with zero streams); testvideo restored to 0 subtitle
+  streams and SaveSubtitlesWithMedia restored each run.
+
 - tab-leadership handover position regression: root-caused (QueueCore
   double-counted play time since the last queue change when advancing
   StartPositionTicks), fixed in web syncplay-fork (1fa1724cd9, cherry-picked
