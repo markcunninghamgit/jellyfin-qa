@@ -180,3 +180,60 @@ regressions from the six merges (the earlier-flipped specs all stayed green
 on this image). The 13.0.0 line (server b53a0ddc45 + web 4e86be3846 +
 packaging faad124) is verified ready; PUSH-READY regeneration can list
 server `my-build` (b53a0ddc45) as to-push.
+
+## Closing cycle: final rebuild + full verification (2026-12-08)
+
+Final image `jellyfin-mybuild:dev13` = `sha256:3b1508d5d814...` (labels:
+server `my-build@883d4e7594`, web `my-build@4e86be3846`, packaging
+`my-build@faad124`). `jellyfin-dev13` swapped on :8097, healthy, 13.0.0.
+
+**#18077 regression found and fixed on the branch:** the first rebuild
+(image `112b20c46924`, server `340bc9ee8b`) flipped the #13988 pins green
+but the hidden-dir-scan spec's CONTROL row went red - dot-named folders
+NESTED inside a top-level folder escaped the hidden glob because
+`ItemResolveArgs.GetActualFileSystemChildren()` filters a top-level
+folder's children with that folder's own parent (the library folder,
+`IsTopParent=true`), so the exemption also matched them; they leaked into
+`MovieResolver.FindMovie`'s `multiDiscFolders` and demoted ordinary movie
+folders to plain Folders (the movie lost its folder-derived name; any
+movie folder containing a hidden subfolder would hit the same). Narrowed
+on the branch: the dot-dir must sit DIRECTLY inside the library folder
+(branch commit `00c4d31de0`, unit tests pin it; 39/39 green), re-merged
+as `883d4e7594`, rebuilt.
+
+**Pin flips (all x2 consecutive):** [#18077] dot-dir scans + control row
++ junk/nested guards all green ("All pins green"); both [#13988]
+raw-image anon pins green (401) with the bob token rows. **Full API
+battery: 26/26 specs exit 0** (two known transients - the
+LibraryChanged websocket window and the documented one-off /System/Info
+500 - both rerun green; the #17681 survivor pin was re-pinned green per
+the contract decision aabc5e9).
+
+**Browser pass (5 suites, JF_BASE+TEST_BASE=:8097, one at a time):**
+subtitles 7 passed; syncplay 20 passed / 3 skipped (env-gated);
+resume 5 passed; sessions 1 passed; library 1 passed - **34 passed /
+0 failed / 3 skipped**.
+
+**IMAGE-LOAD FINDING (issue-13988 caveat - captured, NOT fixed; the
+orchestrator decides):** on the authenticated Movies screen every
+poster request 401s:
+
+    GET /Items/{id}/Images/Primary?fillHeight=180&fillWidth=320&quality=96&tag=...
+      -> 401 (e.g. item e3d213d5..., 6128b5f9...=testvideo, 3e5f5b42...;
+      4/4 observed requests all 401)
+
+The web client renders images via plain `<img src>` with NO credentials
+(no Authorization header, no api_key query param), so gating
+ImageController breaks poster/backdrop rendering for the stock web UI -
+all 5 browser suites still pass because none assert images. The login
+page itself is clean (no branding/splash configured; /UserImage and
+/Branding/Splashscreen were deliberately left public). Options for the
+orchestrator: web-side credentials on image URLs (the same
+ApiKey-in-URL mechanism StreamInfo/MediaInfoHelper already use for
+subtitle/attachment DeliveryUrls), or a narrower server gate.
+
+**Verdict:** server line `883d4e7594` is API- and browser-green with the
+image-load caveat above. PUSH-READY: GO for everything EXCEPT the
+`issue-13988-imagecontroller-authz` branch, which needs the image-URL
+credential decision first (its raw-image gating breaks stock web UI
+posters as merged).

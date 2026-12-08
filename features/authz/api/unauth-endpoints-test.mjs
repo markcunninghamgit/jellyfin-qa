@@ -28,11 +28,11 @@
 //     (commit ff23a17055, cut from upstream/master b872d730308) adds
 //     [Authorize] to the item + by-name image reads (Users/{id}/Images,
 //     /UserImage and Branding/Splashscreen stay public - login-screen
-//     contract). The deployed dev13 image predates that branch, so the
-//     two anon pins stay red [FLIP-ON-REBUILD] until the final rebuild;
-//     the bob rows were re-pinned to carry his token (the old bare
-//     fetches only worked through the very bug being fixed). The
-//     raw-image client still needs the coordinated client auth mechanism
+//     contract). FLIPPED GREEN 2026-12-08 on the final dev13 image
+//     (server my-build@883d4e7594): both anon pins now see 401, x2
+//     consecutive; the bob rows were re-pinned to carry his token (the
+//     old bare fetches only worked through the very bug being fixed).
+//     The raw-image client still needs the coordinated client auth mechanism
 //     the issue itself calls for - web loads images via plain <img> with
 //     no credentials. The remote-image half of this issue IS fixed:
 //     RemoteImageController endpoints are all [Authorize] (pinned green as
@@ -43,11 +43,10 @@
 //
 // Red pins are marked [ISSUE #NNNN] and assert the CORRECT contract
 // (anonymous must be rejected with 401). On the jellyfin-mybuild:dev13 image
-// (server my-build@b3920edb15) the #13983/#13985 pins are GREEN (flipped
-// 2026-12-08); only the two #13988 raw-image pins remain red-by-design
-// (their fix, issue-13988-imagecontroller-authz@ff23a17055, is not in the
-// deployed line yet), so the spec still exits non-zero until the final
-// rebuild [FLIP-ON-REBUILD]. Green rows must pass today AND after the fix.
+// (server my-build@883d4e7594) ALL red pins are GREEN (flipped 2026-12-08):
+// #13983/#13985 via issue-13991-unauth-endpoints (da7dc3b6a0) and both #13988
+// raw-image pins via issue-13988-imagecontroller-authz (ff23a17055). The spec
+// now exits zero; zero by-design residuals remain in this file.
 //
 // Self-cleaning: the one external subtitle uploaded to testvideo is deleted
 // and the flipped SaveSubtitlesWithMedia library option is restored before

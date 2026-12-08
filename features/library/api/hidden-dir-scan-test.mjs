@@ -23,9 +23,12 @@
 //
 // CONTRACT pinned here (deliberately narrow - do not widen it):
 //   - a dot-named TOP LEVEL directory is a library source the user pointed
-//     the library at: it must scan like any other folder ([ISSUE #18077] pins
-//     below, RED on the pre-fix image, flip GREEN when the fix image is
-//     rebuilt);
+//     the library at: it must scan like any other folder ([ISSUE #18077]
+//     pin below, FLIPPED GREEN 2026-12-08 on the final dev13 image, server
+//     my-build@883d4e7594: 76f62126a8 + the narrowed exemption 00c4d31de0 -
+//     the first version of the fix also leaked nested dot-dirs into the
+//     parent folder's movie resolution and broke this spec's control row;
+//     the direct-child check restored movie-folder naming);
 //   - KNOWN junk locations (".actors", ".wd_tv", ".zfs", ".@__thumb",
 //     ".grab", "subs", "metadata", "lost+found", ...) stay ignored even at
 //     the top level (".actors" row);
@@ -152,4 +155,4 @@ try {
     log('cleanup done (all crafted folders removed, library rescanned)');
 }
 
-log(`done. ${process.exitCode ? 'FAILURES above (expected: the [ISSUE #18077] pin is red until the fix image ships).' : 'All pins green.'}`);
+log(`done. ${process.exitCode ? 'FAILURES above.' : 'All pins green ([ISSUE #18077] pin green on server my-build@883d4e7594).'}`);
