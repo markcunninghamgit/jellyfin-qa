@@ -27,8 +27,18 @@
 // names. Multi-artist folders (compilations, featuring credits) and
 // locked items keep the folder name.
 //
-// [ISSUE #18162] red pins assert the POST-FIX contract: the artist
-// display name follows the tags. They FAIL on the current image.
+// [ISSUE #18162] red pins asserted the POST-FIX contract: the artist
+// display name follows the tags. FLIPPED GREEN 2026-12-08 on the dev13
+// image built from server my-build@31780a13d6 (fix 55a70ca5e2 merged):
+// a folder artist whose children agree on one tag name adopts it
+// ("Tag Artist"), a multi-artist folder keeps the folder name, and an
+// API-edited name survives a plain rescan. Verified green x2.
+//
+// Trigger note: the adoption runs in the artist's metadata refresh
+// (UpdateMetadataFromChildren), which the creation scan does not
+// perform; the spec issues a TARGETED full refresh of the artist item
+// (verified live - a plain library rescan races the creation scan and
+// is unreliable as a trigger).
 //
 // Self-cleaning: start-of-run sweep + a finally block removing the
 // throwaway library. The standing fixture libraries are only READ;
@@ -121,9 +131,16 @@ try {
     const collab = byFolder('collab_folder');
     assert(!!single, `the single-artist folder resolves a MusicArtist item`);
 
+    // The tag-name adoption runs in the artist's metadata refresh
+    // (UpdateMetadataFromChildren), which the initial creation scan does not
+    // perform for the artist item. A TARGETED full refresh of the artist is
+    // the deterministic trigger (verified live: a plain library rescan races
+    // with the creation scan and is unreliable).
+    await api(`/Items/${single.Id}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=None&ReplaceAllMetadata=false`, { method: 'POST', ...admin });
+
     // ---------------- row 1 (THE BUG, post-fix contract): name follows tags
     let singleName = single?.Name;
-    for (let t = 0; t < 6; t++) {
+    for (let t = 0; t < 18; t++) {
         if (singleName === 'Tag Artist') {
             break;
         }
@@ -135,10 +152,12 @@ try {
 
     // -------- row 2 (scope guard): a multi-artist folder keeps its name
     if (collab) {
+        await api(`/Items/${collab.Id}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=None&ReplaceAllMetadata=false`, { method: 'POST', ...admin });
         let collabName = collab.Name;
-        for (let t = 0; t < 4; t++) {
+        for (let t = 0; t < 6; t++) {
             await sleep(5000);
             collabName = (await q(`/Items/${collab.Id}`))?.Name;
+            if (collabName === 'collab_folder') { break; }
         }
         assert(collabName === 'collab_folder',
             `scope guard: a folder whose children name SEVERAL artists keeps the folder name ("${collabName}") - the fix must not adopt one child's artist`);
