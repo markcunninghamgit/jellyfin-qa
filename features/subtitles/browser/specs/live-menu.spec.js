@@ -82,8 +82,17 @@ test('the subtitle button appears live when the first subtitle arrives mid-playb
             // the button must appear WITHOUT a reload (the player's cached
             // media source is stale until the SubtitleChanged handler
             // refreshes it). This is the pinned gap.
+            // 13.0 line: the upstream OSD idle-hide (hideMainOsdControls ->
+            // .videoOsdBottom-hidden, unchanged v12.4 -> 13.0) hides the whole
+            // controls bar while the player settles, so a bare isVisible()
+            // poll races the OSD hide, not the feature. Summon the OSD like
+            // a user would while polling: the contract is the button appears
+            // without a reload, which holds (hide class lifted in <= 2 s).
             await expect
-                .poll(async () => await page.locator('.btnSubtitles').isVisible(), { timeout: 20_000 })
+                .poll(async () => {
+                    await page.mouse.move(640, 640);
+                    return await page.locator('.btnSubtitles').isVisible();
+                }, { timeout: 20_000 })
                 .toBe(true);
 
             // and the reopened menu offers the new track
