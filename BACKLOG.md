@@ -16,19 +16,30 @@ tests exist, pass, and are committed.
    the new base; build + run the relevant jellyfin-qa suites green.
    Phase 3: new GHCR image line + PUSH-READY for the user.
 
+2. **playlist-share-fixes green-run (fix agent handoff, 2026-12-08).** The
+   three pinned playlist share-model bugs are fixed on jellyfin-contrib
+   branch playlist-share-fixes (worktree wt-playlist-bugs, off
+   upstream/master: 2bee1354a4 removal no-op, 4d3f0182f3 grant NRE/owner
+   context, e9d1404328 share-wipe race; verified 15/15 against a live
+   server built from the worktree). Follow-up: when the new server line /
+   image exists (rebase project), build an image from the branch (or its
+   successor) and run features/playlists/api/playlists-test.mjs to
+   confirm the 9 [FLIP-ON-REBUILD] asserts flip green. Until then the
+   spec is intentionally RED on those 9 asserts against the v12.4 image.
+
 - server: solo-use-case code-comment fixes (BACKLOG item 2, done 2026-12-08):
   syncplay-solo-comments @ 623d0ce4be (off syncplay-group-permissions),
   6 files comment-only, dotnet build 0 analyzer errors. Item 9 (web strings)
   moves to the P5 web branch's scope.
 
-2. **upstream-issue hunting pipeline (standing directive).** Harvest open
+3. **upstream-issue hunting pipeline (standing directive).** Harvest open
    bug issues from jellyfin/jellyfin + jellyfin/jellyfin-web, triage into
    repro candidates for our harness, then per-issue: probe -> spec (pin
    actual behavior; if the bug reproduces, FIX-THROUGH: fix on the right
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-3. **merge the issue-fix branches into the new my-build line + flip the red
+4. **merge the issue-fix branches into the new my-build line + flip the red
    pins.** After phase3-verify baselines the 13.0.0 line: merge
    issue-17681-stream-index-stability, issue-18604-mks-null-path,
    issue-13991-unauth-endpoints, issue-18787-alt-version-reparent,
