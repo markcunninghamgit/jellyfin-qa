@@ -273,3 +273,36 @@ except the reverted #13988 image gating), web `my-build@4e86be3846`,
 packaging `my-build@faad124` - GO for PUSH-READY regeneration
 (`issue-13988-imagecontroller-authz` listed as the PR-candidate branch
 pending the client-credential prerequisite, not as part of my-build).
+
+## Addendum: web merge batch — final image cycle (2026-12-08)
+
+Web `my-build` @ `5fa2e7f779`: merged `issue-18851-markwatched`
+(`19c8b598fa`, resume-query invalidation after mark played/unplayed) as
+`4d1fd3d720` and `issue-8399-search-xss` (`df3799296e`, search section
+title rendered as text) as `5fa2e7f779` — both `--no-ff`, one merge
+commit per branch. Semantic check: disjoint areas (emby-playstatebutton
+vs SearchResultsRow, zero shared files). Web gate: eslint on the two
+changed files rc=0; `tsc --noEmit` rc=0. Worktrees wt-issue-18851 and
+wt-issue-8399 removed; both branches kept as upstream PR candidates.
+
+Final image `sha256:d9aa2e6914cd...` (labels: server `my-build@dae5753e69`,
+web `my-build@5fa2e7f779`, packaging `my-build@faad124`); `jellyfin-dev13`
+swapped on :8097, healthy.
+
+**#18851 flip (2/2 pins green x2):** the card leaves Continue Watching
+within the refresh window, and no reload resurrects it. Flip nuance: with
+the fix bob's resume list is empty after the click, so the section
+itself legitimately hides — the spec's reload step no longer requires
+the section visible (count() on the hidden section; the pre-fix spec's
+waitFor(visible) was itself a stale-card artifact).
+
+**No web-merge regressions:** #8399 guard green (features/search/browser
+search-xss.spec.js, 10 asserts); full features/resume/browser 6/6 passed
+(incl. the flipped dashboard-markwatched); playlists API matrix all
+green.
+
+**Final line:** server `my-build@dae5753e69` + web `my-build@5fa2e7f779`
++ packaging `my-build@faad124`. Zero red pins remain anywhere in the
+battery except the 2 documented, deliberate #13988 red-by-design anon
+pins (branch preserved as PR candidate pending an upstream-coordinated
+client image-credential mechanism). **GO for PUSH-READY regeneration.**

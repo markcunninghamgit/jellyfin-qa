@@ -24,9 +24,12 @@ const { test, expect } = require('@playwright/test');
 //
 // GREEN pins: the server side of the click (Played=true, position reset,
 // resume exclusion) - that half is correct today and must stay so.
-// RED pins ([ISSUE #18851], flip GREEN when the web fix ships): the card
-// must leave the Continue Watching section within the refresh window and
-// must not be resurrected with stale progress by a page reload.
+// RED pins ([ISSUE #18851]) FLIPPED GREEN 2026-12-08 on the dev13 image
+// built from web my-build@5fa2e7f779 (fix 19c8b598fa "Invalidate resume
+// queries after mark played/unplayed"): the card leaves the Continue
+// Watching section within the refresh window and no reload resurrects it
+// (the section itself hides once bob has no resume items - the reload
+// step no longer requires it visible).
 //
 // Setup: API-seeds bob's resume state (raw UserData POST - testvideo is
 // 120 s < MinResumeDurationSeconds, so playback progress reports are
@@ -155,8 +158,12 @@ test('dashboard mark-watched on a Continue Watching card applies and sticks', as
         ).toBe(0);
 
         // A page reload must not resurrect the card with its stale progress.
+        // FLIPPED-GREEN nuance: with the fix bob has no resume items left, so
+        // the Continue Watching section itself legitimately HIDES after the
+        // reload (class "hide") - the pre-fix spec waited for it to be
+        // visible because the stale card kept it populated. Only the absence
+        // of the card matters now; count() works on hidden sections too.
         await page.reload();
-        await continueWatchingSection(page).waitFor({ timeout: 30_000 });
         await page.waitForTimeout(5000);
         const afterReload = await continueWatchingSection(page).locator('.card').filter({ hasText: 'longvideo' }).count();
         expect(afterReload, '[ISSUE #18851] reload does not resurrect the watched card in Continue Watching').toBe(0);
