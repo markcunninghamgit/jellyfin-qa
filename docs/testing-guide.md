@@ -28,6 +28,7 @@ the suites that assert UX features need a server+web build containing them:
 | `browser/specs/soak.spec.js` | yes | banner checks within it need it |
 | `features/sessions/` (api + browser) | yes | — |
 | `features/resume/` (api + browser) | yes | pause-timer fix to assert the invariant |
+| `features/authz/api/endpoint-matrix-test.mjs` | yes | admin vs non-admin vs anon status matrix (43 checks) |
 | chaos campaigns | transport incidents valid | banner/UX incidents need it |
 
 ## 1. REST + websocket harness — `features/syncplay/api/syncplay-test.mjs`

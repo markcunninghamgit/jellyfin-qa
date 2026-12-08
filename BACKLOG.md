@@ -11,28 +11,33 @@ tests exist, pass, and are committed.
    showed with several rows. Add a flow: 4-5 entries via "Add header", every
    name/value bound to its own row, "Connect" stays reachable in the bounded
    scroll list, force-stop + relaunch asserts persistence (Room round trip
-   through the real UI).
-2. **web product bug (found by the mid-deletion spec): re-fetching a deleted
-   subtitle track dies silently as an unhandled promise rejection. — FIXED on subtitle-track-errors (5813f98efa, PR-candidate branch, merged to web my-build 9fda36ea87).** With a
-   track deleted mid-playback, re-selecting it from the (stale) OSD menu
-   re-fetches the delivery URL -> the server's fixed 404 (was 500), but
-   `htmlVideoPlayer.renderTracksEvents`'s fetch chain
-   (src/plugins/htmlVideoPlayer/plugin.js:1674, same shape in
-   `renderSubtitlesWithCustomElement` ~1553) has NO `.catch`: the 404 throws
-   inside `fetchSubtitles` and surfaces as an unhandled promise rejection
-   (`Error: [object Response]`, captured both as in-page `unhandledrejection`
-   and Playwright `pageerror`), no toast/dialog ever shows, and the track is
-   silently dead (seeking into a cue window renders nothing). Player does NOT
-   crash/hang - video keeps playing. The stale OSD menu keeps offering the
-   dead entry because the player caches its media source and no push reaches
-   playback (SubtitleChanged is only consumed by the subtitle editor). Fix:
-   catch the fetch failure in the html player, surface a toast ("Subtitle
-   track unavailable"), keep the previous track or drop to Off explicitly.
-   Pinned precisely (with console evidence) in
-   features/subtitles/browser/specs/mid-deletion.spec.js - the [PINNED-BUG]
-   assertions flip when the web fix ships.
+   through the real UI). (IN FLIGHT - subagent maestro-multiheader wrote
+   multi-header-stress-flow.yaml + headers-persistence-flow.yaml, running.)
+2. **api: Quick Connect state machine.** No coverage of the QuickConnect flow
+   (/QuickConnect/Enabled, Initiate -> code, Connect polling before/after
+   authorize, Authorize as admin, then the code exchanging for a session).
+   Server has QuickConnectAvailable=true (seen in /System/Configuration).
+   Probe statuses first, pin the matrix like features/authz.
+3. **verify: mid-deletion [PINNED-BUG] assertions flip green after the image
+   swap.** The web fix is DONE on subtitle-track-errors (5813f98efa, PR
+   candidate, merged to web my-build 9fda36ea87): htmlVideoPlayer's fetch
+   chain got its .catch, a toast shows, the dead track drops to Off. The
+   pinned assertions in features/subtitles/browser/specs/mid-deletion.spec.js
+   stay RED until the rebuilt image (in progress: jellyfin-mybuild:dev from
+   server my-build@52fec3953e + web my-build@9fda36ea87) is swapped in and
+   the suite reruns. After the flip, delete this item's [PINNED-BUG] markers
+   and record the green run here.
 
 ## Done
+- api: authz endpoint matrix (BACKLOG item 2, done 2026-12-08):
+  features/authz/api/endpoint-matrix-test.mjs - 43 checks green. Pins the
+  admin/non-admin/anon status for 13 endpoints + config-write elevation +
+  /Sessions content filtering (bob sees only his sessions) + the
+  open-by-design reads any authenticated user gets (full /System/Info,
+  /System/Configuration GET, user list incl. other users - class
+  [Authorize], verified against the v12.4 controller attributes). This is
+  the server-side reference for the "UI affordances vs backend policy"
+  class of bugs.
 - browser spec: issue-3 mid-playback subtitle deletion (BACKLOG item 2):
   mid-deletion.spec.js PASS in the full features/subtitles/browser suite
   (5/5) - cues already fetched keep rendering after a second-session delete,
