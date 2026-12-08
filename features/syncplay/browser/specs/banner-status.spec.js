@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const {
+    BASE,
     login, createGroup, joinGroup, playMovie, bannerText, isPlaying, videoPosition
 } = require('../helpers.mjs');
 
@@ -57,7 +58,7 @@ async function exitPlayer(page) {
 // Visible-card navigation (a hidden .card template sits first in the DOM
 // after returning from the player, which stalls .card.first()).
 async function gotoMovieDetail(page, title) {
-    await page.goto('http://localhost:8096/web/#/movies');
+    await page.goto(`${BASE}/web/#/movies`);
     await page.locator('.card:visible').first().waitFor({ timeout: 30_000 });
     await page.locator('.card:visible').filter({ hasText: title }).first().click();
     await page.getByRole('heading', { name: title }).waitFor({ timeout: 20_000 });
@@ -105,9 +106,9 @@ test('banner follows a mid-session media switch for every member', async ({ brow
     // Note: after returning from the player a hidden .card template sits
     // first in the DOM, so we target visible cards directly instead of
     // using the playMovie helper here.
-    await pageA.goto('http://localhost:8096/web/#/home');
+    await pageA.goto(`${BASE}/web/#/home`);
     await pageA.waitForTimeout(2000);
-    await pageA.goto('http://localhost:8096/web/#/movies');
+    await pageA.goto(`${BASE}/web/#/movies`);
     await pageA.locator('.card:visible').first().waitFor({ timeout: 30_000 });
     await pageA.locator('.card:visible').filter({ hasText: 'longvideo' }).first().click();
     await pageA.locator('.btnPlay').first().waitFor({ timeout: 20_000 });

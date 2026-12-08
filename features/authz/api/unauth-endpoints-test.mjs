@@ -50,7 +50,7 @@ import {
 } from '../../subtitles/lib/subtitle-helpers.mjs';
 
 const DEVICE = 'unauth-endpoints-test';
-const BASE = 'http://localhost:8096';
+const BASE = process.env.TEST_BASE || 'http://localhost:8096';
 
 const adminAuth = await api('/Users/AuthenticateByName', {
     method: 'POST', deviceId: `${DEVICE}-admin`,

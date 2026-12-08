@@ -11,6 +11,7 @@ node_modules/
 
 # server state and media (setup/run-server.sh; override with DATA_DIR)
 jellyfin-data/
+jellyfin-data13/
 
 # image build scratch + optional source checkouts (setup/build-server-image.sh)
 docker-build-context/

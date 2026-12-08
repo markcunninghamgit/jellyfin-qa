@@ -46,7 +46,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { api, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
+import { api, getBase, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -82,7 +82,7 @@ const run = (args, label) => execFileP('docker', ['exec', CONTAINER, FFMPEG, '-n
     .catch(e => { throw new Error(`${label} failed: ${(e.stderr || e.message).slice(-500)}`); });
 
 const delivery = (id, index, fmt) =>
-    fetch(`http://localhost:8096/Videos/${id}/${id}/Subtitles/${index}/Stream.${fmt}`, { headers });
+    fetch(`${getBase()}/Videos/${id}/${id}/Subtitles/${index}/Stream.${fmt}`, { headers });
 
 let itemId = null;
 try {

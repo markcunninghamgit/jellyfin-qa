@@ -36,7 +36,7 @@
 //
 // Usage: node subtitle-lifecycle-test.mjs  (from the repo root)
 
-import { api, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
+import { api, getBase, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
 import {
     openSubtitleSocket,
     flipSubtitleSaveFlag,
@@ -160,7 +160,7 @@ try {
 
     // ------------------------------------------- stream delivery (the player's route)
     w = mark();
-    const streamUrl = `http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${IDX}/Stream.srt`;
+    const streamUrl = `${getBase()}/Videos/${ID}/${MSID}/Subtitles/${IDX}/Stream.srt`;
     const withAuth = await fetch(streamUrl, { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(withAuth.status === 200, `Stream.srt delivery returns 200 (got ${withAuth.status})`);
     const text = await withAuth.text();
@@ -171,7 +171,7 @@ try {
     assert(anon.status === 200,
         `Stream.srt delivery is UNAUTHENTICATED (no [Authorize] on the route): anonymous fetch returns 200 (got ${anon.status})`);
 
-    const vtt = await fetch(`http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${IDX}/Stream.vtt`,
+    const vtt = await fetch(`${getBase()}/Videos/${ID}/${MSID}/Subtitles/${IDX}/Stream.vtt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(vtt.status === 200 && (await vtt.text()).startsWith('WEBVTT'),
         `Stream.vtt re-encodes SRT to WebVTT for the html player (got ${vtt.status})`);
@@ -230,7 +230,7 @@ try {
         'the client copy fetched before deletion is still intact (in-use subtitle keeps rendering)');
 
     // ...and a re-fetch of the deleted stream now has a clean 404 error path.
-    const refetch = await fetch(`http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${CURIDX}/Stream.srt`,
+    const refetch = await fetch(`${getBase()}/Videos/${ID}/${MSID}/Subtitles/${CURIDX}/Stream.srt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(refetch.status === 404,
         `[RED-until-rebuild] re-fetching a DELETED subtitle returns 404, not 500 (got ${refetch.status}) - seek/track re-select after delete now has a graceful path`);

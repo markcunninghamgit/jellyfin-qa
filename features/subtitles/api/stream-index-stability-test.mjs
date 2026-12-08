@@ -37,7 +37,7 @@
 //
 // Usage: node stream-index-stability-test.mjs  (from the repo root)
 
-import { api, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
+import { api, getBase, log, assert, sleep, ADMIN_PW } from '../../../lib/api.mjs';
 import {
     flipSubtitleSaveFlag,
     restoreSubtitleSaveFlag,
@@ -153,7 +153,7 @@ try {
     // the client's only key - the delivery route must serve the sub at that
     // exact index. This holds TODAY (with the shifted index) and post-fix.
     const IDX1 = extSubs[0].Index;
-    const fetch1 = await fetch(`http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${IDX1}/Stream.srt`,
+    const fetch1 = await fetch(`${getBase()}/Videos/${ID}/${MSID}/Subtitles/${IDX1}/Stream.srt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(fetch1.status === 200 && (await fetch1.text()).includes('QA index-stability english'),
         `Stream.srt delivery serves the external sub at its listed index ${IDX1} (got ${fetch1.status})`);
@@ -208,7 +208,7 @@ try {
         `[ISSUE #17681] deleting an external subtitle leaves every embedded stream index untouched (shifted: ${shiftsDel.map(s => `${s.key} ${s.before}->${s.after}`).join(', ') || 'none'})`);
 
     // The survivor is still deliverable at its (post-fix: unchanged) index.
-    const fetchSurv = await fetch(`http://localhost:8096/Videos/${ID}/${MSID}/Subtitles/${survivor[0].Index}/Stream.srt`,
+    const fetchSurv = await fetch(`${getBase()}/Videos/${ID}/${MSID}/Subtitles/${survivor[0].Index}/Stream.srt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });
     assert(fetchSurv.status === 200 && (await fetchSurv.text()).includes('QA stabilite des index'),
         `the surviving external sub is deliverable at its current index ${survivor[0].Index} (got ${fetchSurv.status})`);

@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const {
+    BASE,
     login, createGroup, joinGroup, playMovie, bannerText, isPlaying,
     videoPosition, throttle
 } = require('../helpers.mjs');
@@ -17,7 +18,7 @@ async function bannerState(page) {
 }
 
 async function gotoMovieDetail(page, title) {
-    await page.goto('http://localhost:8096/web/#/movies');
+    await page.goto(`${BASE}/web/#/movies`);
     await page.locator('.card:visible').first().waitFor({ timeout: 30_000 });
     await page.locator('.card:visible').filter({ hasText: title }).first().click();
     await page.getByRole('heading', { name: title }).waitFor({ timeout: 20_000 });

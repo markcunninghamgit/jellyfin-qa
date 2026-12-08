@@ -14,16 +14,18 @@
 // gated on the SubtitleManagement policy == PermissionKind.EnableSubtitleManagement
 // (default false; admins always pass); delete is gated on RequiresElevation
 // (admin only) and stays 403 even with EnableSubtitleManagement=true.
-// Also documents that a FAILED download still returns 204 (the controller
-// swallows the exception), which is why the web's "Download queued." toast
-// lies for both forbidden (403) and failed downloads alike.
+// A FAILED download: on the v12.4 line the controller swallowed the exception
+// and returned a false 204; on the 13.0.0 my-build line the failure surfaces
+// (server commit "Subtitles: push SubtitleChanged to sessions, surface
+// download failures, 404 deleted streams" rethrows after logging), so an
+// invalid subtitle id is answered with an error status (observed 500).
 //
 // Constraint: the Movies library mounts read-only here, so the upload-round
 // flips SaveSubtitlesWithMedia off and restores it (see lib/subtitle-helpers).
 //
 // Usage: node subtitle-permissions-test.mjs  (from the repo root)
 
-import { api, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
+import { api, getBase, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
 import {
     flipSubtitleSaveFlag,
     restoreSubtitleSaveFlag,
@@ -87,8 +89,8 @@ const adminSearch = await api(`/Items/${ID}/RemoteSearch/Subtitles/eng`, A);
 assert(adminSearch.status === 200 && Array.isArray(adminSearch.data),
     `admin remote subtitle SEARCH is allowed: 200 + array (got ${adminSearch.status})`);
 const adminDownload = await api(`/Items/${ID}/RemoteSearch/Subtitles/0deadbeef_1`, { method: 'POST', ...A });
-assert(adminDownload.status === 204,
-    `admin DOWNLOAD of an INVALID subtitle id still returns 204 - the controller catches every exception and reports success (got ${adminDownload.status})`);
+assert(adminDownload.status >= 400,
+    `admin DOWNLOAD of an INVALID subtitle id surfaces an error (>=400), not a false 204 (13.0 line rethrows after logging; got ${adminDownload.status})`);
 
 // ----------------------------------------- flip EnableSubtitleManagement for bob
 log('--- bob after admin flips EnableSubtitleManagement=true ---');
@@ -105,8 +107,8 @@ const bobFetchOn = await api(`/Providers/Subtitles/Subtitles/0deadbeef_1`, B);
 assert(bobFetchOn.status === 500,
     `bob with the flag: remote FILE fetch of an unknown provider id is a 500 (policy passes, provider lookup throws; got ${bobFetchOn.status})`);
 const bobDownloadOn = await api(`/Items/${ID}/RemoteSearch/Subtitles/0deadbeef_1`, { method: 'POST', ...B });
-assert(bobDownloadOn.status === 204,
-    `bob with the flag: DOWNLOAD passes the policy; invalid id still returns 204 (swallowed failure; got ${bobDownloadOn.status})`);
+assert(bobDownloadOn.status >= 400,
+    `bob with the flag: DOWNLOAD passes the policy; invalid id surfaces an error (>=400), not a false 204 (13.0 line; got ${bobDownloadOn.status})`);
 
 // Upload needs the writable save path: flip the library flag for this round.
 let saveFlag;
@@ -126,7 +128,7 @@ try {
 
     // Delivery of an existing subtitle is a PLAYBACK concern, not a
     // management one: any user (even unauthenticated) can fetch the stream.
-    const bobStream = await fetch(`http://localhost:8096/Videos/${ID}/${ID}/Subtitles/${IDX}/Stream.srt`,
+    const bobStream = await fetch(`${getBase()}/Videos/${ID}/${ID}/Subtitles/${IDX}/Stream.srt`,
         { headers: { Authorization: `MediaBrowser Token="${B.token}"` } });
     assert(bobStream.status === 200,
         `bob can FETCH the subtitle delivery stream: 200 (got ${bobStream.status}) - track selection during playback is not policy-gated`);

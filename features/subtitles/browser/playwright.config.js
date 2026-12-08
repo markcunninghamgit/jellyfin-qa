@@ -6,7 +6,7 @@ export default {
     retries: 0,
     reporter: [['list']],
     use: {
-        baseURL: 'http://localhost:8096',
+        baseURL: process.env.JF_BASE || 'http://localhost:8096',
         trace: 'retain-on-failure',
         screenshot: 'only-on-failure',
         video: 'off'

@@ -44,7 +44,7 @@
 // Usage: node features/sessions/api/remote-control-test.mjs  (repo root)
 
 import WebSocket from 'ws';
-import { api, getMovieId, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
+import { api, getBase, getMovieId, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
 
 // Per-run device ids: capabilities persist per device id across sessions, so
 // a fixed id would leak the previous run's supportsMediaControl declaration
@@ -76,7 +76,7 @@ const byDevice = (list, deviceId) => list.find(s => s.DeviceId === deviceId);
 // sessions-test.mjs): all inbound messages buffered, each delivery awaited.
 function openSocket(client) {
     const messages = [];
-    const ws = new WebSocket(`ws://localhost:8096/socket?ApiKey=${client.token}`, {
+    const ws = new WebSocket(`${getBase().replace(/^http/, 'ws')}/socket?ApiKey=${client.token}`, {
         headers: {
             'Authorization': `MediaBrowser Token="${client.token}", Client="RemoteControlTest", Device="test-device", DeviceId="${client.deviceId}", Version="1.0.0"`
         }
@@ -326,7 +326,7 @@ log(`authz matrix: bob->admin uniformly 403 across all ${bobCells} command famil
 
 let anonCells = 0;
 for (const [name, path] of FAMILY(targetId).map(([n, p]) => [n, p])) {
-    const status = await fetch('http://localhost:8096' + path, {
+    const status = await fetch(getBase() + path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ Header: 'h', Text: 't' })

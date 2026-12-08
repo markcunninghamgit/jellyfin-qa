@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const {
+    BASE,
     login, createGroup, joinGroup, playMovie, osdTogglePause,
     videoPosition, isPlaying, bannerText, confirmSheet, leaveGroup
 } = require('../helpers.mjs');
@@ -23,7 +24,7 @@ test('playing asks group vs solo and syncs both players', async ({ browser }) =>
     const { alice, bob, pageA, pageB } = await setupTwoSessions(browser);
 
     // The confirmation sheet names the group and offers both paths.
-    await pageA.goto('http://localhost:8096/web/#/movies');
+    await pageA.goto(`${BASE}/web/#/movies`);
     await pageA.locator('.card').first().waitFor();
     await pageA.locator('.card').filter({ hasText: 'testvideo' }).first().click();
     await pageA.locator('.btnPlay').first().click();

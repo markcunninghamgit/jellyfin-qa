@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const {
+    BASE,
     login, createGroup, joinGroup, leaveGroup, playMovie,
     banner, bannerText, videoPosition, otherTabBanner
 } = require('../helpers.mjs');
@@ -17,7 +18,7 @@ test('follower tab shows the other-tab banner and never plays', async ({ browser
     await playMovie(leader, 'longvideo', 'group');
 
     // The follower tab loads the app like any second tab of the same login.
-    await follower.goto('http://localhost:8096/web/#/home');
+    await follower.goto(`${BASE}/web/#/home`);
 
     // It must show the passive other-tab banner, not a player.
     await expect(otherTabBanner(follower)).toBeVisible({ timeout: 30_000 });
@@ -41,7 +42,7 @@ test('leader tab closing passes SyncPlay to the surviving tab', async ({ browser
     await createGroup(leader, 'Handover Group');
     await playMovie(leader, 'longvideo', 'group');
 
-    await survivor.goto('http://localhost:8096/web/#/home');
+    await survivor.goto(`${BASE}/web/#/home`);
     await expect(otherTabBanner(survivor)).toBeVisible({ timeout: 30_000 });
 
     // Close the leader: the Web Lock passes to the surviving tab, which

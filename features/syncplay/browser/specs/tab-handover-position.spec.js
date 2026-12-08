@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const {
+    BASE,
     login, createGroup, playMovie, banner, otherTabBanner, videoPosition
 } = require('../helpers.mjs');
 
@@ -47,7 +48,7 @@ test('handover to a fresh tab opens playback at the group position, not group po
 
     // The survivor tab loads the app like any second tab of the same login;
     // it is a follower (no player) until it inherits the leadership lock.
-    await survivor.goto('http://localhost:8096/web/#/home');
+    await survivor.goto(`${BASE}/web/#/home`);
     await expect(otherTabBanner(survivor)).toBeVisible({ timeout: 30_000 });
 
     // Let the group play UNDISTURBED (no queue change) for a while: the

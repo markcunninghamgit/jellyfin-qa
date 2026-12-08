@@ -23,7 +23,7 @@
 //
 // Usage: node features/quickconnect/api/quickconnect-test.mjs  (repo root)
 
-import { api, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
+import { api, getBase, log, assert, ADMIN_PW, BOB_PW } from '../../../lib/api.mjs';
 
 const adminAuth = await api('/Users/AuthenticateByName', {
     method: 'POST', deviceId: 'qc-test-admin',
@@ -48,7 +48,7 @@ log('Enabled (anon): true');
 // 2. Edge: Initiate with NO Authorization header at all -> 400. (The
 // controller doc comment claims 401.) A token-less device header, however,
 // is the NORMAL case - step 4 below initiates without a token.
-const anonInit = await fetch('http://localhost:8096/QuickConnect/Initiate', { method: 'POST' });
+const anonInit = await fetch(getBase() + '/QuickConnect/Initiate', { method: 'POST' });
 assert(anonInit.status === 400,
     `Initiate with no Authorization header is 400 (got ${anonInit.status}; doc comment claims 401)`);
 
