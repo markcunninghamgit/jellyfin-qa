@@ -35,7 +35,11 @@ const lib = vfs.find(v => v.Name === 'Fixture Music');
 assert(!!lib, `the standing "Fixture Music" library exists (if not, run: node setup/fixtures-provision.mjs)`);
 assert(vfs.some(v => v.Name === 'Movies'), `the standing Movies library is untouched (still present)`);
 
-const items = (await api(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicArtist,MusicAlbum,Audio&Fields=Path,Album,AlbumArtists,Artists,IndexNumber,ProductionYear`, admin)).data?.Items || [];
+// Scoped to the fixture's own paths: a leftover throwaway library from a
+// concurrent agent's crashed spec can leak stray artists into the recursive
+// ParentId query (observed: an "Album Artist" from a qa-albnfo3-* leftover).
+let items = (await api(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicArtist,MusicAlbum,Audio&Fields=Path,Album,AlbumArtists,Artists,IndexNumber,ProductionYear`, admin)).data?.Items || [];
+items = items.filter(i => (i.Path || '').startsWith('/cache/standing-music'));
 const of = (t) => items.filter(i => i.Type === t);
 
 // ----------------------------------------------------------------- artists

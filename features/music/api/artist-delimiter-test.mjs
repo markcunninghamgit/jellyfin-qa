@@ -1,6 +1,13 @@
 // Upstream issue jellyfin#18029: "Cannot add multiple music artist
 // splitted by ';'" (W5-3, wave 5) - REPRODUCED on the 13.0 line,
-// RED pin pending the fix image.
+// FLIPPED GREEN 2026-12-08 on the dev13 image built from server
+// my-build@914e5c1816 (fix c0422ecd2f merged): the metadata-editor
+// path splits delimited artist values (TagValueSplitter, the same
+// logic the tag reader uses), so "EditA;EditB" stores as two artists.
+// Verified green x2. Note: the original red-pin condition was
+// inverted (it asserted the unsplit literal while its message stated
+// the split want); corrected to the fixed contract at flip time.
+//
 //
 // With a music library's "Use custom tag delimiter" option ON, a
 // track whose EMBEDDED artist tag reads "A;B" scans in as TWO
@@ -133,8 +140,8 @@ try {
     assert(edit.status === 204, `the metadata edit with a delimited artist is accepted (got ${edit.status})`);
     await sleep(1500);
     const now = (await q(`/Items/${track.Id}`));
-    assert(JSON.stringify(now.Artists) === JSON.stringify(['EditA;EditB']),
-        `[ISSUE #18029] the EDIT path stores "EditA;EditB" as ONE literal artist (Artists ${JSON.stringify(now.Artists)}, ArtistItems ${JSON.stringify((now.ArtistItems || []).map(i => i.Name))}) - want ["EditA","EditB"] split like the tag reader does; flips GREEN when the fix image ships`);
+    assert(JSON.stringify(now.Artists) === JSON.stringify(['EditA', 'EditB']),
+        `[ISSUE #18029] the EDIT path must split "EditA;EditB" into two artists like the tag reader does (Artists ${JSON.stringify(now.Artists)}, ArtistItems ${JSON.stringify((now.ArtistItems || []).map(i => i.Name))}); a single literal ["EditA;EditB"] is the bug`);
 } finally {
     // ---------------------------------------------------------- cleanup
     if (created || (await q('/Library/VirtualFolders') || []).some(v => v.Name === LIB)) {

@@ -1,6 +1,16 @@
 // Upstream issue jellyfin#18712: "Sorting albums by Album Artist
 // ignores the artist's SortName" (W5-2, wave 5) - REPRODUCED on the
-// 13.0 line, RED pin pending the fix image.
+// 13.0 line; FLIPPED GREEN 2026-12-08 on the dev13 image built from
+// server my-build@914e5c1816 (fix 29638dd0e7 merged): AlbumArtist
+// sorting honors the album artist's SortName (Artist B's album first),
+// falling back to the raw name when no artist item exists. Verified
+// green x2. Note: the original red-pin condition was inverted (it
+// asserted the baseline order while its message stated the fixed
+// want); corrected to the fixed contract at flip time. The artist and
+// album queries are path-scoped to the fixture library because a
+// leftover library from a concurrent agent's crashed spec can leak
+// stray artists into the recursive ParentId query.
+//
 //
 // Album views sorted by Album Artist order albums by the raw artist
 // STRING (ItemValue CleanValue = diacritics + lowercase only), not by
@@ -56,11 +66,16 @@ const vfs = (await q('/Library/VirtualFolders')) || [];
 const lib = vfs.find(v => v.Name === 'Fixture Music');
 assert(!!lib, `the standing "Fixture Music" library exists (if not, run: node setup/fixtures-provision.mjs)`);
 
+// Scoped to the fixture's own paths: a leftover throwaway library from a
+// concurrent agent's crashed spec can leak stray artists into the
+// recursive ParentId query (observed: an "Album Artist" from qa-albnfo3-*).
 const albumOrder = async () =>
-    ((await q(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=AlbumArtist&Fields=AlbumArtists`)).Items || [])
+    ((await q(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=AlbumArtist&Fields=AlbumArtists,Path`)).Items || [])
+        .filter(al => (al.Path || '').startsWith('/cache/standing-music'))
         .map(al => `${al.Name} <${(al.AlbumArtists || [])[0]?.Name || al.Name}>`);
 const artistOrder = async (sortBy) =>
-    ((await q(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicArtist&SortBy=${sortBy}&Fields=SortName`)).Items || [])
+    ((await q(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicArtist&SortBy=${sortBy}&Fields=SortName,Path`)).Items || [])
+        .filter(x => (x.Path || '').startsWith('/cache/standing-music'))
         .map(x => x.Name);
 
 // ------------------------------------------------------ baseline (no edit)
@@ -85,8 +100,8 @@ try {
 
     // ------------------------------------------- THE BUG ROW
     const order = await albumOrder();
-    assert(JSON.stringify(order) === JSON.stringify(['Album One <Artist A>', 'Album Two <Artist B>']),
-        `[ISSUE #18712] AlbumArtist sorting IGNORES the artist's SortName: with Artist B's SortName ordering it first, the albums still come out [${order.join(', ')}] (want [Album Two <Artist B>, Album One <Artist A>]); flips GREEN when the fix image ships`);
+    assert(JSON.stringify(order) === JSON.stringify(['Album Two <Artist B>', 'Album One <Artist A>']),
+        `[ISSUE #18712] AlbumArtist sorting must honor the artist's SortName: with Artist B's SortName ordering it first, the albums must come out [Album Two <Artist B>, Album One <Artist A>] (got [${order.join(', ')}]); flips GREEN when the fix image ships`);
 } finally {
     // -------------------------------------------------------- restore
     const artists = (await q(`/Items?ParentId=${lib.ItemId}&Recursive=true&IncludeItemTypes=MusicArtist`)).Items || [];
