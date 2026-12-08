@@ -28,6 +28,14 @@ tests exist, pass, and are committed.
    pipeline top-down (probe -> spec -> fix-through -> TRIAGED line).
 
 
+3e. **Wave-5 PR descriptions.** prs/43-49 for the wave-5 branches
+   (#18081, #18712, #18029, #18162, #18750 server; #8486, #17215 web)
+   in the established format; update the README index.
+
+3f. **Wave-6: harvest refresh + remaining deferred pool.** Re-check for
+   new upstream issues (last refresh ~06:40 UTC found zero); continue
+   the deferred-pool triage (286 keep-items, 11 consumed by wave 5).
+
 ## Done
 3d. **DONE (fixtures + shortlist; pipeline running) Wave-5 prep: deferred-pool triage needs expanded fixtures.** The
    remaining 188-issue deferred pool mostly needs Shows/Music/Books
