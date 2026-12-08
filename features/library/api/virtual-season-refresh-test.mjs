@@ -40,6 +40,12 @@
 // so the red pin's "overview still original" assertion FAILS - the
 // pin label says it flips GREEN then.
 //
+// FLIPPED GREEN 2026-12-08 on the dev13 image built from server
+// my-build@186a98bb96 (fix 6606c188d2 merged): the virtual season's
+// "replace all" refresh rebuilds its episodes (E2's overview changes
+// away from the scanned value), matching the series-level control.
+// Verified green x2 consecutive.
+//
 // Self-cleaning: start-of-run sweep (leftover libraries/folders) + a
 // finally block that removes the throwaway library and rescans, and
 // asserts the Movies library was never touched. testvideo is only
