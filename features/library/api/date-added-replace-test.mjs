@@ -22,10 +22,10 @@
 // GREEN pins: the scan/replacement machinery itself works (folder-named
 // movie resolves, path switch is picked up, same-path replacement keeps
 // the value, config flag round-trips), and cleanup restores everything.
-// RED pins ([ISSUE #17908]) pin the post-fix contract: a media-file
-// replacement that changes the path must PRESERVE the movie's DateAdded
-// (value + not-first-in-Recently-Added). They flip GREEN when the fix
-// image ships.
+// RED pins ([ISSUE #17908]) FLIPPED GREEN 2026-12-08 on the dev13
+// image built from server my-build@83eb455105 (fix baf23f9054 merged):
+// a media-file replacement that changes the path PRESERVES the movie's
+// DateAdded (value + not-first-in-Recently-Added). Verified x2.
 //
 // Fix: branch issue-17908-date-added-replace @ baf23f9054 - in
 // Folder.ValidateChildrenInternal2, when the scan removes a video whose
