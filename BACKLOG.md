@@ -13,14 +13,24 @@ tests exist, pass, and are committed.
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-6. **#13988 residual: raw-image anon endpoints.** Extend the unauth fix to
+3a. **Wave 3 triage: the "Possible candidates" pool.** design/upstream-issues-triage.md
+   lists 60 possible candidates (pointer list) not yet shortlisted. Triage
+   them top-down with the same STRONG criteria; produce concrete specs for
+   the top picks; per-issue fix-through as before. Also refresh the harvest
+   (new upstream issues since 2026-12-08) when the pool runs dry.
+
+## Done
+6. **DONE (2026-12-08) #13988 residual: raw-image anon endpoints.** Extend the unauth fix to
    ImageController (the 13991 branch gated only attachment + subtitle
    stream endpoints); the 2 red pins in the authz spec then flip. Cut
    issue-13988-imagecontroller-authz off upstream/master, merge + rebuild
    + flip.
+   Post-report: merged, then REVERTED off the line (dae5753e69) - the gating
+   breaks stock-client poster rendering; branch ff23a17055 preserved as
+   upstream PR candidate with credential-mechanism prerequisite. The 2
+   [#13988] pins are the only reds left in the battery (by design).
 
-## Done
-5. **DONE (2026-12-08)** merge issue-12999 + rebuild + flip its 7 pins + full battery.** Merge
+5. **DONE (2026-12-08) merge issue-12999 + rebuild + flip its 7 pins + full battery.** Merge
    issue-12999-apikey-playlists @ a4babc9b48 into server my-build, rebuild
    dev13, flip the 7 [ISSUE #12999] pins in
    features/library/api/apikey-playlist-test.mjs, rerun the FULL API battery
