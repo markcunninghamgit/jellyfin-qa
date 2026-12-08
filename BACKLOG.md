@@ -6,39 +6,25 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-1. **tab-leadership handover: adopted tab opened playback 184s off the group
-   and dragged the saved position backward — ROOT-CAUSED, client fix in,
-   spec blocked.** TABSDET3 20:20:37 finding root-caused (was NOT a stale
-   backgrounded tab): the adopting leader's video OPENED at the wrong
-   position. QueueCore.startPlayback's queue-estimate branch re-advanced the
-   NewPlaylist update's StartPositionTicks — which the server already sends
-   as the CURRENT group position — from the queue's LastChange (the last
-   queue CHANGE), double-counting all play time since; the fresh video
-   opened at 873.8 = 675.0 (group position) + 198.8s (since the 20:16:57
-   queue reset) and its playbackstart/pause reports wrote 873.8 to
-   /Sessions/Playing/Progress, overwriting the saved 1058. Fix in
-   jellyfin-web-contrib syncplay-fork (advance only from the update's
-   receive time, only when the group was playing). Spec written:
-   features/syncplay/browser/specs/tab-handover-position.spec.js —
-   runnable-after-campaign (TABSDET4 holds the server until ~00:06 UTC) and
-   RED-until-rebuild: the served web bundle predates the fix, so it flips
-   green only after an image rebuild with WEB_DIR=jellyfin-web-contrib
-   syncplay-fork + container swap. By-design remainder: last-write-wins per
-   (user,item) and a correct adoption still moving the saved position to the
-   group position are legitimate (pinned by features/resume).
-2. **android: Maestro multi-header editor stress + persistence flow.** The
+1. **android: Maestro multi-header editor stress + persistence flow.** The
    custom-headers regression flow covers one entry; the original garble only
    showed with several rows. Add a flow: 4-5 entries via "Add header", every
    name/value bound to its own row, "Connect" stays reachable in the bounded
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI).
-3. **browser spec: issue-3 mid-playback subtitle deletion** (from the
+2. **browser spec: issue-3 mid-playback subtitle deletion** (from the
    subtitle triage). Play testvideo with an uploaded external sub, delete
    from a second session: cues keep rendering, seek survives, re-select hits
    the 404 delivery route with a HANDLED failure, fresh sessions stop
    listing the track. MUST NOT run while a campaign holds the server.
 
 ## Done
+- tab-leadership handover position regression: root-caused (QueueCore
+  double-counted play time since the last queue change when advancing
+  StartPositionTicks), fixed in web syncplay-fork (1fa1724cd9, cherry-picked
+  d5027cb03b), spec tab-handover-position.spec.js verified GREEN on the
+  rebuilt+swapped image.
+
 
 - waiting-strip-stuck trend 8 -> 15 -> 31 (TABSDET 1/3/4): RESOLVED as
   observer over-counting, NOT a product bug. Reconstructed every
