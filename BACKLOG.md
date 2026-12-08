@@ -19,6 +19,14 @@ tests exist, pass, and are committed.
    the top picks; per-issue fix-through as before. Also refresh the harvest
    (new upstream issues since 2026-12-08) when the pool runs dry.
 
+3b. **Wave 4: refresh the upstream harvest + triage.** The 2026-12-08
+   harvest is fully consumed (waves 2-3 closed: 19 issues worked, 9 fixed
+   on branches, 10 green guards). Re-harvest open bug issues from
+   jellyfin/jellyfin + jellyfin/jellyfin-web (new since 2026-12-08; cache
+   under /tmp/jf-issues/, mind the 60/hr GitHub API budget), triage with
+   the STRONG criteria into a wave-4 shortlist, then run the per-issue
+   pipeline top-down (probe -> spec -> fix-through -> TRIAGED line).
+
 ## Done
 6. **DONE (2026-12-08) #13988 residual: raw-image anon endpoints.** Extend the unauth fix to
    ImageController (the 13991 branch gated only attachment + subtitle
