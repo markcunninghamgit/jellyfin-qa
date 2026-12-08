@@ -17,9 +17,10 @@
 //
 // THE CONTRACT pinned here: every MediaSource of a library item
 // exposes the per-version DateCreated (the version item's own date
-// added). RED pins ([ISSUE #18205]) until the fix ships: each source
-// has a DateCreated and the two crafted versions keep their distinct
-// arrival order (480p older than 1080p). GREEN pins: the versions
+// added). RED pins ([ISSUE #18205]) FLIPPED GREEN 2026-12-08 on the
+// dev13 image built from server my-build@e07ec71fbd (fix 2a98221647):
+// each source has a DateCreated and the two crafted versions keep their
+// distinct arrival order (480p older than 1080p). Verified x2. GREEN pins: the versions
 // group as MediaSources with their short names (the #18306-guarded
 // label machinery), the item-level DateCreated exists, and cleanup
 // restores the library.

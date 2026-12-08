@@ -18,9 +18,12 @@
 // untouched ("original probe plot") and a NEW movie.nfo with the
 // edited plot.
 //
-// THE CONTRACT pinned here ([ISSUE #18651] RED until the fix ships):
-// the edit must land in the EXISTING `<name>.nfo` (updated plot) and
-// NO movie.nfo may appear beside it. GREEN pins: the crafted NFO is
+// THE CONTRACT pinned here ([ISSUE #18651]) FLIPPED GREEN 2026-12-08 on
+// the dev13 image built from server my-build@e07ec71fbd (fix
+// 2125995225): the edit lands in the EXISTING `<name>.nfo` (updated
+// plot) and NO movie.nfo appears beside it. Verified green x3
+// consecutive (one setup scan-timing flake on the first post-swap
+// run, clean on every rerun). GREEN pins: the crafted NFO is
 // read at scan (local reader), the options update round-trips, the
 // edit returns 204, a SECOND edit round-trips through the NFO
 // (the updated NFO is re-read after a rescan - the saver and reader
