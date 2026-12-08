@@ -13,11 +13,13 @@ tests exist, pass, and are committed.
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI). (IN FLIGHT - subagent maestro-multiheader wrote
    multi-header-stress-flow.yaml + headers-persistence-flow.yaml, running.)
-2. **api: Quick Connect state machine.** No coverage of the QuickConnect flow
-   (/QuickConnect/Enabled, Initiate -> code, Connect polling before/after
-   authorize, Authorize as admin, then the code exchanging for a session).
-   Server has QuickConnectAvailable=true (seen in /System/Configuration).
-   Probe statuses first, pin the matrix like features/authz.
+2. **api: remote-control session commands.** The /Sessions/{id}/Playing
+   family (Playing, Playing/{Command}, Playing/Seek, Playstate) is what a
+   controlling client uses. Probe as admin controlling bob's session: what
+   reaches a connected websocket target (features/sessions has the ws
+   harness), what happens with no target websocket (does the command land
+   on session state anyway?), and whether bob can control admin's session
+   (authz). Pin like the authz/quickconnect matrices.
 3. **verify: mid-deletion [PINNED-BUG] assertions flip green after the image
    swap.** The web fix is DONE on subtitle-track-errors (5813f98efa, PR
    candidate, merged to web my-build 9fda36ea87): htmlVideoPlayer's fetch
@@ -29,6 +31,15 @@ tests exist, pass, and are committed.
    and record the green run here.
 
 ## Done
+- api: Quick Connect state machine (BACKLOG item 2, done 2026-12-08):
+  features/quickconnect/api/quickconnect-test.mjs - 16 checks green. Full
+  TV flow pinned: anonymous-device Initiate (token NOT required - the TV is
+  unauthenticated by definition; only a bare no-header request 400s),
+  anon secret-keyed Connect polling, Authorize defaulting to the calling
+  user, token exchange (also tokenless) yielding the AUTHORIZING user's
+  session, exchanged token passing /Users/Me. Edge pins: secret is NOT
+  one-time (reusable until server expiry); cross-user authorize is 401
+  (doc comment claims 403); no-header Initiate is 400 (doc claims 401).
 - api: authz endpoint matrix (BACKLOG item 2, done 2026-12-08):
   features/authz/api/endpoint-matrix-test.mjs - 43 checks green. Pins the
   admin/non-admin/anon status for 13 endpoints + config-write elevation +
