@@ -39,13 +39,15 @@ tests exist, pass, and are committed.
    base + PR-candidate branch + spec flips green) -> commit. Queue lives in
    workspace design/upstream-issues-triage.md; work the ranked list top-down.
 
-4. **merge the issue-fix branches into the new my-build line + flip the red
-   pins.** After phase3-verify baselines the 13.0.0 line: merge
-   issue-17681-stream-index-stability, issue-18604-mks-null-path,
-   issue-13991-unauth-endpoints, issue-18787-alt-version-reparent,
-   playlist-share-fixes (when it lands) into
-   server my-build; rebuild dev13; the [ISSUE #NNNN] + playlist [PINNED-BUG]
-   red pins flip green. Then PUSH-READY carries the whole new line.
+4. **merge DONE, flip pending (2026-12-08).** All 5 issue-fix branches
+   merged into server my-build @ b3920edb15 (parent 2a9b37fcf4), no
+   conflicts, dotnet build gate 0 errors after every merge (211 warnings =
+   constant pre-existing). Remaining: after phase3 browser suites finish,
+   rebuild dev13 image from server my-build b3920edb15, restart container,
+   rerun the red-pinned specs ([ISSUE #NNNN] pins + playlist
+   [FLIP-ON-REBUILD] asserts + subtitle-attachment fetch sanity, since
+   issue-13991 adds API-key params to attachment DeliveryUrls), confirm
+   flips green. Then PUSH-READY carries the whole new line.
 
 ## Done
 - api: playlists + play-queue matrix (BACKLOG item 1, done 2026-12-08):
