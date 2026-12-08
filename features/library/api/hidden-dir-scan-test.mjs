@@ -155,4 +155,4 @@ try {
     log('cleanup done (all crafted folders removed, library rescanned)');
 }
 
-log(`done. ${process.exitCode ? 'FAILURES above.' : 'All pins green ([ISSUE #18077] pin green on server my-build@883d4e7594).'}`);
+log(`done. ${process.exitCode ? 'FAILURES above.' : 'All pins green ([ISSUE #18077] pin green on the issue-18077-hidden-dir-scan fix: 76f62126a8 + 00c4d31de0).'}`);

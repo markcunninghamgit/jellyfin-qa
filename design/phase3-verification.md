@@ -237,3 +237,39 @@ image-load caveat above. PUSH-READY: GO for everything EXCEPT the
 `issue-13988-imagecontroller-authz` branch, which needs the image-URL
 credential decision first (its raw-image gating breaks stock web UI
 posters as merged).
+
+## Addendum: #13988 reverted from my-build (orchestrator decision, 2026-12-08)
+
+The image-load finding above is decisive: every official client loads raw
+image URLs credential-less (plain `<img>`), so gating ImageController
+breaks stock-client poster/backdrop rendering. `git revert -m 1
+340bc9ee8b` on my-build = **`dae5753e69`** ("Revert \"Merge
+issue-13988-imagecontroller-authz into my-build\""); ImageController.cs
+verified byte-identical to the pre-branch state. The branch
+**`issue-13988-imagecontroller-authz` is preserved as the upstream PR
+candidate** (recreated at `ff23a17055`, the merge's second parent, after
+the merge agent had deleted the local branch ref). Prerequisite for
+re-landing it: an upstream-coordinated credential mechanism for client
+image loads (e.g. ApiKey-in-URL like the subtitle/attachment DeliveryUrl
+mechanism StreamInfo/MediaInfoHelper already use).
+
+Verification on the reverted image `sha256:c6a4a3f87da2...` (labels:
+server `my-build@dae5753e69`, web `my-build@4e86be3846`, packaging
+`my-build@faad124`), build gate `dotnet build
+Emby.Server.Implementations -c Debug` zero errors:
+
+- authz unauth-endpoints: exits non-zero on EXACTLY the 2 [#13988]
+  red-by-design pins (anon raw image 200 + JPEG bytes; by-name handler
+  runs without auth), x2 consecutive; #13983/#13985 and token rows green.
+- library apikey-playlist: 7/7 [#12999] pins green x2.
+- library hidden-dir-scan: All pins green x2 ([#18077] dot-dir scans,
+  control row, junk/nested guards).
+- Poster spot-check on testvideo: authenticated GET
+  /Items/{id}/Images/Primary -> 200 (9402-byte JPEG, renders); anonymous
+  -> 200 (documented #13988 bug, upstream-consistent).
+
+Final line state: server `my-build@dae5753e69` (all six issue fixes
+except the reverted #13988 image gating), web `my-build@4e86be3846`,
+packaging `my-build@faad124` - GO for PUSH-READY regeneration
+(`issue-13988-imagecontroller-authz` listed as the PR-candidate branch
+pending the client-credential prerequisite, not as part of my-build).
