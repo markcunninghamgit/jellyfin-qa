@@ -15,6 +15,17 @@ tests exist, pass, and are committed.
    group-dialog-keyboard spec (should flip green). Then record the push
    commands in PUSH-READY (web my-build first).
 
+2. **server: apply the solo-use-case code-comment fixes.** The list is in
+   workspace design/syncplay-solo-code-comments.md (Group.cs, GroupInfoDto,
+   GroupUpdateType, GroupMember, ISyncPlayManager, SyncPlayManager + web
+   strings). Comment-only. Branch syncplay-solo-comments cut from
+   syncplay-group-permissions (same files; do it AFTER that branch settles).
+3. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
+   in flight (branch in wt-web-perms + permissions-ui.spec.js against its
+   own :8097 container). When it reports: fold the branch into web my-build
+   AFTER the server syncplay-group-permissions branch is merged into server
+   my-build, then rebuild+verify once for both.
+
 ## Done
 - api: remote-control session-command matrix (BACKLOG item 2, done
   2026-12-08): features/sessions/api/remote-control-test.mjs rewritten as the
