@@ -14,11 +14,14 @@ const { execFileSync } = require('node:child_process');
 // features/music/api/artist-library-scoping-test.mjs for the pinned
 // server-side facts).
 //
-// [ISSUE #17215] red pin (POST-FIX contract, fails on the current image): the
-// fixture library's artist page lists ONLY the fixture's albums ("Album
-// One"), never the other library's "Second Album". Flips GREEN when the web
-// fix (branch issue-17215-artist-scoping: the Albums section queries the
-// artist item's ParentId-scoped children) ships in a rebuilt web image.
+// [ISSUE #17215] red pin (POST-FIX contract) - FLIPPED GREEN 2026-12-08 on
+// the dev13 image built from server my-build@e3b20bd175 + web
+// my-build@d76a0e5cb8 (web fix 9cd7e705cf merged): the fixture library's
+// artist page lists ONLY the fixture's albums ("Album One"), never the
+// other library's "Second Album" (the Albums section now queries the
+// artist item's ParentId-scoped children). Verified green x2 (playwright,
+// chromium); the artist-library-scoping API spec's 10 green asserts stayed
+// green on the same image.
 //
 // Self-cleaning: the throwaway library + files are removed in afterAll; the
 // standing fixture libraries are only ever READ.
