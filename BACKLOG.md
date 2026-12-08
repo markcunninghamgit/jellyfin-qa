@@ -6,7 +6,7 @@ tests exist, pass, and are committed.
 
 ## Open items (top = next)
 
-2. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
+1. **web: P5 group-permissions UI follow-through.** syncplay-perms-web agent
    in flight (branch in wt-web-perms + permissions-ui.spec.js against its
    own :8097 container). When it reports: fold the branch into web my-build
    AFTER the server syncplay-group-permissions branch is merged into server
