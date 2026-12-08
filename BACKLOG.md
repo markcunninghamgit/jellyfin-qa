@@ -13,7 +13,7 @@ tests exist, pass, and are committed.
    scroll list, force-stop + relaunch asserts persistence (Room round trip
    through the real UI).
 2. **web product bug (found by the mid-deletion spec): re-fetching a deleted
-   subtitle track dies silently as an unhandled promise rejection.** With a
+   subtitle track dies silently as an unhandled promise rejection. — FIXED on subtitle-track-errors (5813f98efa, PR-candidate branch, merged to web my-build 9fda36ea87).** With a
    track deleted mid-playback, re-selecting it from the (stale) OSD menu
    re-fetches the delivery URL -> the server's fixed 404 (was 500), but
    `htmlVideoPlayer.renderTracksEvents`'s fetch chain
