@@ -45,19 +45,19 @@
 //     share (background refresh re-materializes from the create-time
 //     snapshot); the playlist-share-fixes branch fixes the instance divergence
 //     (PlaylistManager.GetPlaylistForUser now resolves through the library
-//     cache, like the refresh pipeline). Today this block is RED; it flips
-//     green once a rebuilt image ships the fixes.
+//     cache, like the refresh pipeline). FLIPPED GREEN 2026-12-08 on the
+//     jellyfin-mybuild:dev13 image (server my-build@b3920edb15).
 //   - Sharing a playlist with a user who CANNOT see it (private, no share) is
 //     a legal grant: 204, the target immediately gains access [PINNED-BUG 3
 //     FIXED - FLIP-ON-REBUILD]: on v12.4 AddUserToShares re-resolved the
 //     playlist FOR THE TARGET USER and NRE'd (500, also for nonexistent
 //     users). Fixed branch resolves in the REQUESTING (owner) context and
-//     404s unknown target users. Today RED; flips green on rebuild.
+//     404s unknown target users. FLIPPED GREEN 2026-12-08 on the dev13 rebuild.
 //   - DELETE /Playlists/{id}/Users/{userId} actually removes the share at t+0
 //     [PINNED-BUG 2 FIXED - FLIP-ON-REBUILD]: on v12.4 the manager re-fetched
 //     the playlist and List.Remove fell back to reference equality on
 //     PlaylistUserPermissions (204 but the share stayed listed). Fixed branch
-//     removes by user id. Today RED; flips green on rebuild.
+//     removes by user id. FLIPPED GREEN 2026-12-08 on the dev13 rebuild.
 //   - PlaylistItemId == the media item id (entries are not individually
 //     addressable): DELETE Items?EntryIds=<id> removes ALL entries of that
 //     item, including duplicates.
@@ -283,19 +283,22 @@ expect(await api(`/Playlists/${plId}/Users/${adminId}`, { method: 'DELETE', ...B
 expect(await api(`/Playlists/${plId}/Users/${bobId}`, { method: 'DELETE', ...B }), 204,
     'CanEdit bob DELETE own share: 204');
 
-// [PINNED-BUG 2 FIXED - FLIP-ON-REBUILD] DELETE /Playlists/{id}/Users/{userId}
-// used to be a silent 204 no-op at t+0: the share stayed listed because
-// RemoveUserFromShares re-fetched the playlist and List.Remove fell back to
-// reference equality on PlaylistUserPermissions. The playlist-share-fixes
-// branch removes by user id, so the share is GONE at t+0. Today these two
-// asserts are RED on the v12.4 image; they flip green once a rebuilt image
-// ships the fixes.
+// [PINNED-BUG 2 FIXED - FLIPPED GREEN 2026-12-08] DELETE
+// /Playlists/{id}/Users/{userId} used to be a silent 204 no-op at t+0: the
+// share stayed listed because RemoveUserFromShares re-fetched the playlist
+// and List.Remove fell back to reference equality on
+// PlaylistUserPermissions. The playlist-share-fixes branch (2bee1354a4)
+// removes by user id, so the share is GONE at t+0. Flipped consequence
+// pinned below: bob's self-removal already deleted the ONLY share record,
+// so the owner's follow-up DELETE of the same (now nonexistent) share is a
+// permitted 404 - the same contract as the "nonexistent share: 404" assert
+// above - instead of the old 204-on-second-remove.
 const usersAfter = await api(`/Playlists/${plId}/Users`, A);
 assert(!usersAfter.data.some(s => s.UserId === bobId),
     't+0 after bob\'s self-removal the share is GONE (was: STILL LISTED - RemoveUserFromShares List.Remove by reference equality) [FLIP-ON-REBUILD]');
 
-expect(await api(`/Playlists/${plId}/Users/${bobId}`, { method: 'DELETE', ...A }), 204,
-    'owner DELETE bob\'s share: 204');
+expect(await api(`/Playlists/${plId}/Users/${bobId}`, { method: 'DELETE', ...A }), 404,
+    'owner DELETE bob\'s share: 404 (bob\'s self-removal already removed it - fixed contract [FLIP-ON-REBUILD]');
 const usersAfterOwner = await api(`/Playlists/${plId}/Users`, A);
 assert(!usersAfterOwner.data.some(s => s.UserId === bobId),
     't+0 after the owner\'s removal the share is GONE (was: STILL LISTED - same no-op bug) [FLIP-ON-REBUILD]');
@@ -312,7 +315,8 @@ assert(!usersAfterOwner.data.some(s => s.UserId === bobId),
 // AND playlist.xml). The playlist-share-fixes branch resolves
 // GetPlaylistForUser through the library cache, so mutations and refreshes
 // share one instance and the grant survives. Today the asserts below are RED
-// on the v12.4 image; they flip green once a rebuilt image ships the fixes.
+// FLIPPED GREEN 2026-12-08 on the jellyfin-mybuild:dev13 rebuild
+// (server my-build@b3920edb15).
 
 // ---------------------------------------------------------------------------
 // Phase D: the share-wipe race (fresh playlist) + private playlists
@@ -366,8 +370,8 @@ expect(await api(`/Playlists/${privId}`, B), 404,
 // against the REQUESTING (owner) context - granting access to a user who
 // cannot see the playlist yet is the point of the operation - and maps
 // unknown target users to 404. Fixed contract asserted below; today these
-// asserts are RED on the v12.4 image and flip green once a rebuilt image
-// ships the fixes. The grant is revoked afterwards so the later Phase F
+// asserts FLIPPED GREEN 2026-12-08 on the jellyfin-mybuild:dev13 rebuild
+// (server my-build@b3920edb15). The grant is revoked afterwards so the later Phase F
 // instant-mix check still sees the playlist as invisible to bob.
 expect(await api(`/Playlists/${privId}/Users/${bobId}`, { method: 'POST', ...A, body: { CanEdit: true } }),
     204, 'owner shares with a user who CANNOT see the playlist: 204 grant (was: 500 NRE) [FLIP-ON-REBUILD]');

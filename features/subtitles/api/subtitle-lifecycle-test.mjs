@@ -24,7 +24,11 @@
 //   3. re-fetching the delivery stream of a DELETED subtitle returns 404
 //      (the old server threw an unhandled InvalidOperationException -> 500),
 //   4. the delivery route /Videos/{id}/{msid}/Subtitles/{index}/Stream.srt
-//      is UNAUTHENTICATED (SubtitleController.cs has no [Authorize] on it),
+//      used to be UNAUTHENTICATED (SubtitleController.cs had no
+//      [Authorize]); RE-PINNED 2026-12-08 to the FIXED #13985 contract
+//      (issue-13991-unauth-endpoints, da7dc3b6a0, in the 13.0.0 my-build
+//      line): the route now requires auth - anonymous is 401, the
+//      ApiKey-in-DeliveryUrl mechanism keeps the web player working.
 //   5. re-uploading the same language does NOT overwrite: the server saves
 //      a counter-suffixed second file (testvideo.en.srt -> testvideo.en.0.srt),
 //      producing TWO streams both titled "English - SUBRIP - External" - the
@@ -168,8 +172,8 @@ try {
         `delivered text is the uploaded SRT content (got ${JSON.stringify(text.slice(0, 40))})`);
 
     const anon = await fetch(streamUrl);
-    assert(anon.status === 200,
-        `Stream.srt delivery is UNAUTHENTICATED (no [Authorize] on the route): anonymous fetch returns 200 (got ${anon.status})`);
+    assert(anon.status === 401,
+        `Stream.srt delivery requires auth ([Authorize], #13985 fix da7dc3b6a0): anonymous fetch is rejected (got ${anon.status}) [FLIP-ON-REBUILD]`);
 
     const vtt = await fetch(`${getBase()}/Videos/${ID}/${MSID}/Subtitles/${IDX}/Stream.vtt`,
         { headers: { Authorization: `MediaBrowser Token="${token}"` } });

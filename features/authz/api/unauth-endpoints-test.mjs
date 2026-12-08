@@ -13,27 +13,35 @@
 //     list ALL users (not admin-only). Anonymous is blocked; the admin-only
 //     tightening remains an open policy debate, pinned green as-is.
 //   - #13983 GetAttachment: NO [Authorize] on upstream/master
-//     (VideoAttachmentsController.cs:50-54) -> bug pins, red by design.
+//     (VideoAttachmentsController.cs:50-54) -> FLIPPED GREEN 2026-12-08: the
+//     13.0.0 my-build line (server my-build@b3920edb15, fix branch
+//     issue-13991-unauth-endpoints, commit da7dc3b6a0) gates it.
 //   - #13985 subtitle stream endpoints: NO [Authorize] on upstream/master
-//     (SubtitleController.cs GetSubtitle/GetSubtitleWithTicks) -> red pins.
+//     (SubtitleController.cs GetSubtitle/GetSubtitleWithTicks) -> FLIPPED
+//     GREEN 2026-12-08 on the same fix branch (da7dc3b6a0).
 //     Client-safety note: the DeliveryUrl the server hands clients for these
 //     already embeds ?ApiKey= (StreamInfo.cs:1280-1285), so gating them
 //     breaks no compliant client - pinned by the ApiKey row below.
 //   - #13988 raw image GETs: NO [Authorize] on any raw-image read on
-//     upstream/master (ImageController.cs GetItemImage and siblings) -> red
-//     pins; anon really downloads the JPEG today. The remote-image half of
-//     this issue IS fixed: RemoteImageController endpoints are all
-//     [Authorize] (pinned green as control). The raw-image fix needs the
-//     coordinated client auth mechanism the issue itself calls for (web
-//     loads images via plain <img> with no credentials).
+//     upstream/master (ImageController.cs GetItemImage and siblings) ->
+//     STILL RED: the merged issue-13991 fix branch gates only the
+//     attachment + subtitle stream endpoints, NOT ImageController; these
+//     two pins stay red-by-design until a #13988 branch lands (the
+//     raw-image fix needs the coordinated client auth mechanism the issue
+//     itself calls for - web loads images via plain <img> with no
+//     credentials). The remote-image half of this issue IS fixed:
+//     RemoteImageController endpoints are all [Authorize] (pinned green as
+//     control).
 //   - #13982 auth/user-id decoupling: substantially FIXED upstream via
 //     RequestHelpers.GetUserId (SecurityException -> 403 when a non-admin
 //     session asks for another user's id) - pinned green on the resume path.
 //
 // Red pins are marked [ISSUE #NNNN] and assert the CORRECT contract
-// (anonymous must be rejected with 401). They are red by design until the
-// fix ships; green rows must pass today AND after the fix. The whole spec
-// therefore exits non-zero while the bugs are live.
+// (anonymous must be rejected with 401). On the jellyfin-mybuild:dev13 image
+// (server my-build@b3920edb15) the #13983/#13985 pins are GREEN (flipped
+// 2026-12-08); only the two #13988 raw-image pins remain red-by-design
+// (their fix is not in this line), so the spec still exits non-zero until a
+// #13988 branch lands. Green rows must pass today AND after the fix.
 //
 // Self-cleaning: the one external subtitle uploaded to testvideo is deleted
 // and the flipped SaveSubtitlesWithMedia library option is restored before
@@ -184,15 +192,22 @@ assert(subTicksAnon.status === 401,
     `[ISSUE #13985] subtitle stream endpoint with ticks rejects anonymous (got ${subTicksAnon.status})`);
 
 // Green rows that must hold today AND after the fix:
-//  - bob (authenticated, user tier) keeps reading the subtitle;
+//  - bob (authenticated, user tier) keeps reading the subtitle. Since the
+//    [Authorize] gate landed, the request MUST carry credentials: the
+//    pre-fix spec version used a bare fetch that only worked because the
+//    endpoint was unauthenticated - i.e. through the very bug #13985 fixes
+//    [FLIP-ON-REBUILD];
 //  - the ?ApiKey= query param works - this is the DeliveryUrl mechanism the
-//    server already hands clients (StreamInfo.cs appends ApiKey), which is
-//    what makes gating these endpoints safe for the web player's <track>;
+//    server hands clients (StreamInfo.cs appends ApiKey; since the
+//    issue-13991 fix MediaInfoHelper does the same for attachment
+//    DeliveryUrls), which is what makes gating these endpoints safe for the
+//    web player's <track> and font fetches;
 //  - the m3u8 playlist route is already [Authorize] (control).
-const subBob = await fetch(`${BASE}/Videos/${TV}/${MSID}/Subtitles/${IDX}/Stream.srt`);
+const subBob = await fetch(`${BASE}/Videos/${TV}/${MSID}/Subtitles/${IDX}/Stream.srt`,
+    { headers: { Authorization: `MediaBrowser Token="${B.token}"` } });
 const subBobText = await subBob.text();
 assert(subBob.status === 200 && subBobText.includes('QA unauth-endpoints probe'),
-    `bob reads the uploaded subtitle (got ${subBob.status})`);
+    `bob reads the uploaded subtitle with his token (got ${subBob.status}) [FLIP-ON-REBUILD]`);
 const subKey = await fetch(`${BASE}/Videos/${TV}/${MSID}/Subtitles/${IDX}/Stream.srt?ApiKey=${A.token}`);
 assert(subKey.status === 200 && (await subKey.text()).includes('QA unauth-endpoints probe'),
     `ApiKey query-param auth serves the subtitle (got ${subKey.status}) - the DeliveryUrl clients receive`);

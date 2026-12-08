@@ -32,10 +32,12 @@
 // parent the cached alternate version to the primary's parent before it is
 // saved.
 //
-// *** RED UNTIL FIX *** The assertions marked [ISSUE #18787] assert the
-// CORRECT (post-fix) contract and FAIL against the current server by
-// design. They flip green when the fix ships. Do not "fix" this spec to
-// match the current behavior; the pins next to them document today's
+// *** FLIPPED GREEN (2026-12-08) *** The assertions marked [ISSUE #18787]
+// assert the CORRECT (post-fix) contract and are GREEN on the
+// jellyfin-mybuild:dev13 image built from server my-build@b3920edb15 (fix
+// e62dc32ffc "Re-parent cached alternate versions before refreshing
+// metadata" is merged into the 13.0.0 my-build line). Do not "fix" this spec
+// to match the old behavior; the comments next to them document the old
 // failure surface.
 //
 // The stale-cache state needs the realtime-monitor race, so the spec

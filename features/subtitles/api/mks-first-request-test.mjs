@@ -22,10 +22,13 @@
 // merged as of 2026-12-08): compare with the static
 // string.Equals(subtitleStream.Path, mksFile, StringComparison.OrdinalIgnoreCase).
 //
-// *** RED UNTIL FIX *** The assertion marked [ISSUE #18604] below asserts the
-// CORRECT (post-fix) contract and FAILS against the current server by
-// design. It flips green when the fix ships. Do not "fix" this spec to match
-// the old behavior; the retry pin next to it documents today's recovery.
+// *** FLIPPED GREEN (2026-12-08) *** The assertion marked [ISSUE #18604]
+// below asserts the CORRECT (post-fix) contract and is GREEN on the
+// jellyfin-mybuild:dev13 image built from server my-build@b3920edb15 (fix
+// 9bab834156 "Fix NRE when extracting external .mks subtitles alongside
+// embedded ones" is merged into the 13.0.0 my-build line). Do not "fix" this
+// spec to match the old behavior; the retry pin next to it documents the
+// old recovery the bug used to force on every client.
 //
 // Setup: self-contained and self-cleaning. Each run crafts a THROWAWAY movie
 // (unique name) in the media tree — one mkv (testvideo + an embedded srt
@@ -167,7 +170,7 @@ try {
         `embedded subtitle track delivers 200 VTT on request (got ${emb.status}) - extraction works; only the .mks first request is broken`);
 
     log(`CONTRACT: first request for an external .mks subtitle delivers 200 VTT like every other track; ` +
-        `the [ISSUE #18604] assertion above is RED until the SubtitleEncoder NRE fix lands on this server.`);
+        `the [ISSUE #18604] pin is GREEN on the 13.0.0 my-build line (NRE fix 9bab834156 merged).`);
 } finally {
     // ------------------------------------------------------------ cleanup
     let clean = true;

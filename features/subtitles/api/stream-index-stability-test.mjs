@@ -14,13 +14,24 @@
 //   leaves every OTHER stream's Index untouched (including surviving
 //   external subtitles).
 //
-// *** Bug-pins stay RED by design *** Assertions marked [ISSUE #17681]
-// assert the CORRECT contract and FAIL against the current server, which
-// inserts external subtitles at list position 0 and renumbers the whole
-// list by position on every refresh (FFProbeVideoInfo.Fetch:
-// AddExternalSubtitlesAsync -> InsertRange(0, ...) followed by
-// mediaStreams[i].Index = i). They flip green when the fix ships. The
-// remaining assertions pin behavior that holds TODAY and must keep
+// *** FLIPPED GREEN 2026-12-08 (4 of 5 pins) *** On the jellyfin-mybuild:dev13
+// image (server my-build@b3920edb15, fix 1e4913d1d2 "Keep stream indexes
+// stable across external subtitle changes") the [ISSUE #17681] pins for
+// add/add-2/delete-embedded-stability and append-after-embedded are GREEN:
+// embedded streams keep the indexes ffprobe assigned and externals are
+// appended after them, so adds no longer renumber anything.
+//
+// REMAINING RED pin (kept, asserts the stronger correct contract): the
+// surviving external subtitle keeps its index across the DELETE of an
+// earlier external. The fix recomputes external indexes on every refresh
+// deterministically (startIndex = embeddedMax+1, appended in file order),
+// so deleting the FIRST of two externals still renumbers the survivor
+// (observed 3 -> 2). Client-held indexes for the survivor therefore go
+// stale across that delete - a residual of the fix's design, red until
+// external indexes are persisted across deletes. Do not "fix" this spec to
+// match the delivered behavior; the log line next to it records the shift.
+//
+// The remaining assertions pin behavior that holds TODAY and must keep
 // holding (delivery-by-index, restore-to-baseline, cleanup).
 //
 // What shifts under the bug (verified live on :8096, v12.4 fork image):
